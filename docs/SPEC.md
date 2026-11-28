@@ -10,7 +10,7 @@ A modular Go monolith on Lambda behind a Hono gateway. Modules own jobs, not tab
 Client app (web/mobile) ──HTTPS──▶ Hono gateway (VPS; better-auth, rate limit)
 Client app ──pays with client_secret──▶ Stripe
 
-Hono ──JWT──▶ API Lambda (private, checks JWT) ──JWKS──▶ Upstash (JWKS cache)
+Hono ──JWT──▶ API Lambda (private, checks JWT; JWKS cached in memory)
 Stripe ──payment_intent.*──▶ Webhook Lambda (public URL)
 EventBridge rate(1 minute) ──tick──▶ Scheduler Lambda (RunDue())
 
@@ -23,6 +23,7 @@ Go modules ──one tx per money move──▶ Postgres (accounts, ledger_entri
 - Three Lambdas share one Go codebase.
 - The API Lambda is reachable only from Hono.
 - The webhook Lambda is public; Stripe's signature check guards it.
+- No Redis. Rate limiting and other edge concerns live in the Hono gateway, not in Go.
 - Only the ledger writes `accounts.balance` and `ledger_entries`. Every other module owns its own table and uses its own narrow set of sqlc queries.
 
 ## 2. Top-up flow
@@ -92,7 +93,8 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 ## 5. Decisions (locked)
 
 - **Shape** — Modular monolith. Modules own jobs, not tables. Rules in Go; database constraints as the safety net.
-- **Auth** — Hono + better-auth (shared identity service) handles routing and rate limiting. Go verifies the JWT and reads `sub`. JWKS cached in memory, then Upstash.
+- **Auth** — Hono + better-auth (shared identity service) handles routing and rate limiting. Go verifies the JWT and reads `sub`. JWKS cached in Lambda memory only. Go does no rate limiting, throttling or other gateway concerns.
+- **No Redis** — No Redis/Upstash anywhere. No caches in front of Postgres; Postgres is the only store. The current `internal/db/redisDb` caches, Redis-backed rate limiting and the Redis service in compose/tests all go.
 - **Network** — API Lambda is private, reachable only from Hono. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda every minute.
 - **accounts** — `id` (v7), `user_id` (identity, unique), `username` (copied once, immutable), `balance` (`CHECK ≥ 0`, piastres), `created_at`. One system row: `stripe_clearing`, which may go negative.
 - **Open account** — Idempotent through `ON CONFLICT (user_id)`. Hono then adds the `nexuspay` product in identity.

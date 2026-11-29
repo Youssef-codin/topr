@@ -44,13 +44,14 @@ func (q *Queries) CancelTransfer(ctx context.Context, arg CancelTransferParams) 
 const claimDueTransfer = `-- name: ClaimDueTransfer :one
 SELECT id, from_account, to_account, amount, note, status, scheduled_at, created_at, updated_at FROM transfers
 WHERE status = 'pending' AND scheduled_at <= NOW()
+  AND id <> ALL($1::uuid[]) -- must not be NULL
 ORDER BY scheduled_at, id
 LIMIT 1
 FOR UPDATE SKIP LOCKED
 `
 
-func (q *Queries) ClaimDueTransfer(ctx context.Context) (Transfer, error) {
-	row := q.db.QueryRow(ctx, claimDueTransfer)
+func (q *Queries) ClaimDueTransfer(ctx context.Context, skip []uuid.UUID) (Transfer, error) {
+	row := q.db.QueryRow(ctx, claimDueTransfer, skip)
 	var i Transfer
 	err := row.Scan(
 		&i.ID,

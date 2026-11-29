@@ -13,7 +13,7 @@ import (
 type Querier interface {
 	CancelTopup(ctx context.Context, arg CancelTopupParams) (int64, error)
 	CancelTransfer(ctx context.Context, arg CancelTransferParams) (Transfer, error)
-	ClaimDueTransfer(ctx context.Context) (Transfer, error)
+	ClaimDueTransfer(ctx context.Context, skip []uuid.UUID) (Transfer, error)
 	ClaimTransfer(ctx context.Context, id uuid.UUID) (Transfer, error)
 	CreditAccount(ctx context.Context, arg CreditAccountParams) (int64, error)
 	DebitAccount(ctx context.Context, arg DebitAccountParams) (int64, error)

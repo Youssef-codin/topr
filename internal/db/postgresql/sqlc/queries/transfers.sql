@@ -15,6 +15,7 @@ FOR UPDATE;
 -- name: ClaimDueTransfer :one
 SELECT * FROM transfers
 WHERE status = 'pending' AND scheduled_at <= NOW()
+  AND id <> ALL(sqlc.arg(skip)::uuid[]) -- must not be NULL
 ORDER BY scheduled_at, id
 LIMIT 1
 FOR UPDATE SKIP LOCKED;

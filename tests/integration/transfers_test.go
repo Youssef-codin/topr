@@ -218,3 +218,36 @@ func TestTransfer_VisibilityAndPaging_Integration(t *testing.T) {
 	_, err = xfers.Cancel(ctx, scheduled, b)
 	assert.ErrorIs(t, err, transfers.ErrNotFound, "only the sender may cancel")
 }
+
+func TestTransfer_RunDue_SkipsFailingTransfer_Integration(t *testing.T) {
+	reset(t)
+	a, b := open(t, "alice", 10000), open(t, "bob", 0)
+	ctx := context.Background()
+	stuck, next := schedule(t, a, b, 1000), schedule(t, a, b, 2000)
+	makeDue(t)
+	// Put the failing one first in line.
+	_, err := pool.Exec(ctx,
+		`UPDATE transfers SET scheduled_at = scheduled_at - INTERVAL '1 hour' WHERE id = $1`, stuck)
+	require.NoError(t, err)
+	// A ledger entry already holding this ref makes its move fail.
+	_, err = pool.Exec(ctx, `INSERT INTO ledger_entries (account_id, amount, ref_type, ref_id)
+		VALUES ($1, 1, 'transfer', $2)`, a, stuck)
+	require.NoError(t, err)
+
+	for _, want := range []int{1, 0} { // retried on the next run
+		n, err := xfers.RunDue(ctx)
+		assert.ErrorContains(t, err, stuck.String())
+		assert.Equal(t, want, n)
+	}
+	assert.Equal(t, repo.TransferStatusPending, status(t, stuck))
+	assert.Equal(t, repo.TransferStatusCompleted, status(t, next))
+	assert.EqualValues(t, 2000, balance(t, b))
+
+	_, err = pool.Exec(ctx, `DELETE FROM ledger_entries WHERE ref_id = $1`, stuck)
+	require.NoError(t, err)
+	n, err := xfers.RunDue(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	assert.Equal(t, repo.TransferStatusCompleted, status(t, stuck))
+	checkBooks(t)
+}

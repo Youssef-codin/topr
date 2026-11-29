@@ -136,24 +136,37 @@ func (s *Service) execute(txCtx context.Context, id uuid.UUID) (repo.Transfer, e
 }
 
 // RunDue executes every due scheduled transfer, one transaction each, and
-// reports how many it processed. Safe to run concurrently.
+// reports how many it processed. A transfer that fails unexpectedly stays
+// pending for the next run and is skipped by this one, so it cannot hold up the
+// rest; those failures come back joined. Safe to run concurrently.
 func (s *Service) RunDue(ctx context.Context) (int, error) {
-	for done := 0; ; done++ {
-		found := false
+	done := 0
+	skip := []uuid.UUID{} // not nil, which would reach the query as NULL
+	var failures []error
+	for {
+		var id uuid.UUID // stays zero unless a transfer was claimed
 		err := s.db.WithTx(ctx, func(txCtx context.Context) error {
-			due, err := s.db.GetDBTX(txCtx).ClaimDueTransfer(txCtx)
+			due, err := s.db.GetDBTX(txCtx).ClaimDueTransfer(txCtx, skip)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
 			}
 			if err != nil {
 				return fmt.Errorf("claim due transfer: %w", err)
 			}
-			found = true
+			id = due.ID
 			_, err = s.execute(txCtx, due.ID)
 			return err
 		})
-		if err != nil || !found {
-			return done, err
+		switch {
+		case err == nil && id == uuid.Nil:
+			return done, errors.Join(failures...)
+		case err == nil:
+			done++
+		case id == uuid.Nil || ctx.Err() != nil: // nothing else can succeed either
+			return done, errors.Join(append(failures, err)...)
+		default:
+			skip = append(skip, id)
+			failures = append(failures, fmt.Errorf("transfer %s: %w", id, err))
 		}
 	}
 }

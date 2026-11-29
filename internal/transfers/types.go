@@ -3,7 +3,7 @@ package transfers
 import (
 	"time"
 
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
 	"github.com/google/uuid"
 )
 

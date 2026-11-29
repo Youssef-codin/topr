@@ -3,7 +3,7 @@ package db
 import (
 	"context"
 
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

@@ -3,7 +3,7 @@ package auth
 import (
 	"testing"
 
-	"github.com/Youssef-codin/NexusPay/internal/security"
+	"github.com/Youssef-codin/topr/internal/security"
 )
 
 func TestHelper_NewAuthenticator(t *testing.T) {

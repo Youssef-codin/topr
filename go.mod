@@ -1,4 +1,4 @@
-module github.com/Youssef-codin/NexusPay
+module github.com/Youssef-codin/topr
 
 go 1.26.1
 

@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Youssef-codin/NexusPay/internal/transactions"
-	"github.com/Youssef-codin/NexusPay/internal/utils/api"
-	"github.com/Youssef-codin/NexusPay/internal/utils/validator"
-	"github.com/Youssef-codin/NexusPay/internal/wallet"
+	"github.com/Youssef-codin/topr/internal/transactions"
+	"github.com/Youssef-codin/topr/internal/utils/api"
+	"github.com/Youssef-codin/topr/internal/utils/validator"
+	"github.com/Youssef-codin/topr/internal/wallet"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )

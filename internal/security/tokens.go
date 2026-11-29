@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Youssef-codin/NexusPay/internal/utils/api"
+	"github.com/Youssef-codin/topr/internal/utils/api"
 	"github.com/go-chi/jwtauth/v5"
 )
 

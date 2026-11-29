@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/Youssef-codin/NexusPay/internal/db"
-	"github.com/Youssef-codin/NexusPay/internal/utils/env"
+	"github.com/Youssef-codin/topr/internal/db"
+	"github.com/Youssef-codin/topr/internal/utils/env"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"

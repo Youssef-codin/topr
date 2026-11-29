@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/Youssef-codin/NexusPay/internal/payment"
+	"github.com/Youssef-codin/topr/internal/payment"
 	"github.com/stripe/stripe-go/v84"
 	"github.com/stripe/stripe-go/v84/paymentintent"
 )

@@ -1,4 +1,4 @@
-# NexusPay architecture spec
+# Topr architecture spec
 
 _Rewrite design as of 28 Nov 2026. Source: https://claude.ai/artifact/MATjwK6sqPLyasbSBS2cEE_
 
@@ -97,8 +97,8 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 - **No Redis** — No Redis/Upstash anywhere. No caches in front of Postgres; Postgres is the only store. The current `internal/db/redisDb` caches, Redis-backed rate limiting and the Redis service in compose/tests all go.
 - **Network** — API Lambda is private, reachable only from Hono. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda every minute.
 - **accounts** — `id` (v7), `user_id` (identity, unique), `username` (copied once, immutable), `balance` (`CHECK ≥ 0`, piastres), `created_at`. One system row: `stripe_clearing`, which may go negative.
-- **Open account** — Idempotent through `ON CONFLICT (user_id)`. Hono then adds the `nexuspay` product in identity.
-- **Search** — By username prefix over NexusPay accounts only. No email search.
+- **Open account** — Idempotent through `ON CONFLICT (user_id)`. Hono then adds the `topr` product in identity.
+- **Search** — By username prefix over Topr accounts only. No email search.
 - **Ledger** — `Move(txCtx, from, to, amount, ref)` is the only balance writer. Guarded debit, then credit, then entries that sum to zero. Never starts its own transaction.
 - **Transactions** — Via `txCtx`. Rewrite `StartTx` so it doesn't nest, use a `WithTx` helper, and always check commit errors.
 - **Top-ups** — Minimum 1000 piastres. Client UUIDv7 serves as both the row id and the Stripe Idempotency-Key. Guarded status update, no `processed_events` table for now. `payment_failed` is not final.

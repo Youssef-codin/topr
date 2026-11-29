@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -584,7 +584,6 @@ func TestProcessOneTransfer_MarkExecutedFails(t *testing.T) {
 	assert.Error(t, err)
 	assert.EqualError(t, err, "db error")
 }
-
 
 func TestCancelAtExactScheduledTime(t *testing.T) {
 	scheduledAt := time.Date(2024, 1, 1, 12, 30, 0, 0, time.UTC)

@@ -1,7 +1,7 @@
 opencollection: 1.0.0
 
 info:
-  name: "NexusPay API "
+  name: "Topr API "
 config:
   proxy:
     inherit: true

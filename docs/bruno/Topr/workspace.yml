@@ -1,17 +1,17 @@
 opencollection: 1.0.0
 info:
-  name: "NexusPay"
+  name: "Topr"
   type: workspace
 
 collections:
-  - name: "NexusPay API"
-    path: "collections/NexusPay API - 1"
+  - name: "Topr API"
+    path: "collections/Topr API - 1"
 
 specs:
   - name: "openapi"
     path: "../../openapi.yaml"
-  - name: "nexusapii"
-    path: "apispec/nexusapii.yaml"
+  - name: "toprapi"
+    path: "apispec/toprapi.yaml"
   - name: "api"
     path: "apispec/api.yaml"
 

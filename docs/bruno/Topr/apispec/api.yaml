@@ -7,7 +7,7 @@ paths:
     post:
       summary: Login user
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_authentication_login_user_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_authentication_login_user_yml
       description: ''
       tags:
         - Authentication
@@ -87,7 +87,7 @@ paths:
     post:
       summary: Logout user
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_authentication_logout_user_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_authentication_logout_user_yml
       description: ''
       tags:
         - Authentication
@@ -117,7 +117,7 @@ paths:
     post:
       summary: Refresh access token
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_authentication_refresh_access_token_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_authentication_refresh_access_token_yml
       description: ''
       tags:
         - Authentication
@@ -170,7 +170,7 @@ paths:
     post:
       summary: Register a new user
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_authentication_register_a_new_user_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_authentication_register_a_new_user_yml
       description: ''
       tags:
         - Authentication
@@ -250,7 +250,7 @@ paths:
     get:
       summary: Test authentication
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_authentication_test_authentication_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_authentication_test_authentication_yml
       description: ''
       tags:
         - Authentication
@@ -305,7 +305,7 @@ paths:
     get:
       summary: Health check endpoint
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_health_health_check_endpoint_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_health_health_check_endpoint_yml
       description: ''
       tags:
         - Health
@@ -316,7 +316,7 @@ paths:
     post:
       summary: Create transfer
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_transfers_create_transfer_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_transfers_create_transfer_yml
       description: ''
       tags:
         - Transfers
@@ -458,7 +458,7 @@ paths:
     get:
       summary: Get transfers
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_transfers_get_transfers_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_transfers_get_transfers_yml
       description: ''
       tags:
         - Transfers
@@ -594,7 +594,7 @@ paths:
     get:
       summary: Get transfer by ID
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_transfers_get_transfer_by_id_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_transfers_get_transfer_by_id_yml
       description: ''
       tags:
         - Transfers
@@ -758,7 +758,7 @@ paths:
     get:
       summary: Get scheduled transfers
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_transfers_scheduled_get_scheduled_transfers_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_transfers_scheduled_get_scheduled_transfers_yml
       description: ''
       tags:
         - Transfers
@@ -834,7 +834,7 @@ paths:
     delete:
       summary: Cancel scheduled transfer
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_transfers_scheduled_cancel_scheduled_transfer_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_transfers_scheduled_cancel_scheduled_transfer_yml
       description: ''
       tags:
         - Transfers
@@ -957,7 +957,7 @@ paths:
     get:
       summary: Search users
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_users_search_users_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_users_search_users_yml
       description: ''
       tags:
         - Users
@@ -1013,7 +1013,7 @@ paths:
     get:
       summary: Get payment history
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_wallet_get_payments_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_wallet_get_payments_yml
       description: ''
       tags:
         - Wallet
@@ -1103,7 +1103,7 @@ paths:
     get:
       summary: Get wallet by user ID
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_wallet_get_wallet_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_wallet_get_wallet_yml
       description: ''
       tags:
         - Wallet
@@ -1191,7 +1191,7 @@ paths:
     patch:
       summary: Top up wallet
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_wallet_top_up_wallet_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_wallet_top_up_wallet_yml
       description: ''
       tags:
         - Wallet
@@ -1265,7 +1265,7 @@ paths:
     post:
       summary: Stripe webhook
       operationId: >-
-        home_joe-arch_projects_go_nexus_docs_bruno_nexuspay_collections_nexusapii_webhooks_stripe_webhook_yml
+        home_joe-arch_projects_go_topr_docs_bruno_topr_collections_toprapi_webhooks_stripe_webhook_yml
       description: ''
       tags:
         - Webhooks
@@ -1321,7 +1321,7 @@ servers:
     description: Base Server
   - url: http://localhost:3000
     description: Development server
-  - url: api.nexuspay.com
+  - url: api.topr.example
     description: Production server
 components:
   schemas:

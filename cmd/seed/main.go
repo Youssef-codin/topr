@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
-	"github.com/Youssef-codin/NexusPay/internal/utils/env"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/utils/env"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -29,7 +29,7 @@ func main() {
 	cfg := dbConfig{
 		dsn: env.GetEnvVar(
 			"GOOSE_DBSTRING",
-			"host=localhost user=joe-arch password=password port=5433 dbname=nexuspay sslmode=disable",
+			"host=localhost user=joe-arch password=password port=5433 dbname=topr sslmode=disable",
 		),
 	}
 
@@ -961,4 +961,3 @@ func Seed(ctx context.Context, queries *repo.Queries, logger *slog.Logger) {
 		"scheduled", 1,
 		"failed", 2)
 }
-

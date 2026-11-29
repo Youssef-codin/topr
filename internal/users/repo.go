@@ -3,8 +3,8 @@ package users
 import (
 	"context"
 
-	"github.com/Youssef-codin/NexusPay/internal/db"
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/db"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
 )
 
 type userRepo interface {

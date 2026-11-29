@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
-	"github.com/Youssef-codin/NexusPay/internal/transactions"
-	"github.com/Youssef-codin/NexusPay/internal/wallet"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/transactions"
+	"github.com/Youssef-codin/topr/internal/wallet"
 	"github.com/go-chi/jwtauth/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

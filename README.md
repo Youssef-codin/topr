@@ -1,4 +1,4 @@
-# NexusPay
+# Topr
 
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
@@ -7,7 +7,7 @@
 
 A production-ready digital wallet API built in Go, inspired by platforms like Telda.
 
-**Frontend:** [NexusPayApp](https://github.com/Youssef-codin/NexusPayApp)
+**Frontend:** [topr-web](https://github.com/Youssef-codin/topr-web)
 
 ---
 
@@ -138,7 +138,7 @@ just coverage
 ## Architecture
 
 ```
-Nexus/
+Topr/
 ├── cmd/                    # Application entrypoints
 ├── internal/
 │   ├── auth/            # JWT authentication
@@ -162,8 +162,8 @@ Nexus/
 
 The API is fully documented using:
 
-- **Swagger UI** — Open `docs/NexusPay API-documentation.html` in a browser
-- **Bruno** — Import the collection from `docs/bruno/NexusPay/`
+- **Swagger UI** — Open `docs/Topr API-documentation.html` in a browser
+- **Bruno** — Import the collection from `docs/bruno/Topr/`
 
 Endpoints include:
 - **Auth** — Register, login, refresh token, profile update

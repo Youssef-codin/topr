@@ -21,16 +21,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Youssef-codin/NexusPay/internal/auth"
-	"github.com/Youssef-codin/NexusPay/internal/db"
-	"github.com/Youssef-codin/NexusPay/internal/db/redisDb"
-	"github.com/Youssef-codin/NexusPay/internal/payment/stripe"
-	"github.com/Youssef-codin/NexusPay/internal/security"
-	"github.com/Youssef-codin/NexusPay/internal/transactions"
-	"github.com/Youssef-codin/NexusPay/internal/transfers"
-	"github.com/Youssef-codin/NexusPay/internal/users"
-	"github.com/Youssef-codin/NexusPay/internal/utils/api"
-	"github.com/Youssef-codin/NexusPay/internal/wallet"
+	"github.com/Youssef-codin/topr/internal/auth"
+	"github.com/Youssef-codin/topr/internal/db"
+	"github.com/Youssef-codin/topr/internal/db/redisDb"
+	"github.com/Youssef-codin/topr/internal/payment/stripe"
+	"github.com/Youssef-codin/topr/internal/security"
+	"github.com/Youssef-codin/topr/internal/transactions"
+	"github.com/Youssef-codin/topr/internal/transfers"
+	"github.com/Youssef-codin/topr/internal/users"
+	"github.com/Youssef-codin/topr/internal/utils/api"
+	"github.com/Youssef-codin/topr/internal/wallet"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/httprate"
 	httprateredis "github.com/go-chi/httprate-redis"
@@ -163,7 +163,7 @@ func startTestcontainers(ctx context.Context) error {
 
 	pgContainer, err = postgres.Run(ctx,
 		"postgres:17-alpine",
-		postgres.WithDatabase("nexuspay"),
+		postgres.WithDatabase("topr"),
 		postgres.WithUsername("test"),
 		postgres.WithPassword("test"),
 	)

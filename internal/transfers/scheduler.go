@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Youssef-codin/NexusPay/internal/db"
-	repo "github.com/Youssef-codin/NexusPay/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/db"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/robfig/cron/v3"
 )

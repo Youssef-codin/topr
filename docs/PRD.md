@@ -1,10 +1,10 @@
-# NexusPay — Product Requirements Document
+# Topr — Product Requirements Document
 
 > Status: Draft for the rewrite
 > Owner: Youssef
 > Last updated: 2026-06-14
 
-NexusPay is a digital wallet API (inspired by Telda). Users hold a balance in
+Topr is a digital wallet API (inspired by Telda). Users hold a balance in
 **piastres** (1 EGP = 100 piastres), top up via Stripe, send money to other
 users (immediately or on a schedule), and view their transaction history.
 

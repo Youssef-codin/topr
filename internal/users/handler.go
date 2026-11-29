@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Youssef-codin/NexusPay/internal/utils/api"
-	"github.com/Youssef-codin/NexusPay/internal/utils/validator"
+	"github.com/Youssef-codin/topr/internal/utils/api"
+	"github.com/Youssef-codin/topr/internal/utils/validator"
 )
 
 type handler struct {

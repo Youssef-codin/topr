@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Youssef-codin/NexusPay/internal/security"
-	"github.com/Youssef-codin/NexusPay/internal/utils/api"
+	"github.com/Youssef-codin/topr/internal/security"
+	"github.com/Youssef-codin/topr/internal/utils/api"
 	"github.com/go-chi/jwtauth/v5"
 )
 

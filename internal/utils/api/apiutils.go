@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Youssef-codin/NexusPay/internal/utils/validator"
+	"github.com/Youssef-codin/topr/internal/utils/validator"
 	"github.com/go-chi/httprate"
 	httprateredis "github.com/go-chi/httprate-redis"
 	"github.com/go-chi/jwtauth/v5"

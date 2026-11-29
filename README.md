@@ -113,5 +113,4 @@ from the table above. Run the migrations against the database yourself.
   `.canceled` and `.payment_failed`.
 - **scheduler:** an EventBridge rule with `rate(1 minute)`.
 
-There are no infrastructure templates. `deploy.sh` and `Dockerfile` predate the
-rewrite and do not deploy this.
+There are no infrastructure templates.

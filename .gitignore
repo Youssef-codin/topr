@@ -33,3 +33,7 @@ tmp/
 .idea/
 .vscode/
 .opencode/
+
+# Build output
+bin/bootstrap
+bin/lambda.zip

@@ -10,7 +10,7 @@ run: up
 
 [group('dev')]
 stripe:
-    stripe listen --forward-to localhost:3000/webhook/stripe
+    stripe listen --forward-to localhost:3000/webhook/stripe --events payment_intent.processing,payment_intent.succeeded,payment_intent.canceled,payment_intent.payment_failed
 
 # ── Build ──────────────────────────────────────────────────────────────────────
 

@@ -11,6 +11,7 @@ import (
 )
 
 type Querier interface {
+	CancelTopup(ctx context.Context, arg CancelTopupParams) (int64, error)
 	CancelTransfer(ctx context.Context, arg CancelTransferParams) (Transfer, error)
 	ClaimDueTransfer(ctx context.Context) (Transfer, error)
 	ClaimTransfer(ctx context.Context, id uuid.UUID) (Transfer, error)
@@ -18,15 +19,23 @@ type Querier interface {
 	DebitAccount(ctx context.Context, arg DebitAccountParams) (int64, error)
 	FinishTransfer(ctx context.Context, arg FinishTransferParams) (Transfer, error)
 	GetAccountByUserID(ctx context.Context, userID string) (Account, error)
+	GetTopup(ctx context.Context, id uuid.UUID) (Topup, error)
+	GetTopupByIntent(ctx context.Context, arg GetTopupByIntentParams) (Topup, error)
 	GetTransfer(ctx context.Context, id uuid.UUID) (Transfer, error)
 	InsertAccount(ctx context.Context, arg InsertAccountParams) error
 	InsertLedgerEntry(ctx context.Context, arg InsertLedgerEntryParams) error
+	InsertTopup(ctx context.Context, arg InsertTopupParams) (Topup, error)
 	InsertTransfer(ctx context.Context, arg InsertTransferParams) (Transfer, error)
+	ListTopups(ctx context.Context, arg ListTopupsParams) ([]Topup, error)
 	ListTransfers(ctx context.Context, arg ListTransfersParams) ([]Transfer, error)
 	// Locks in id order so opposing moves (A->B, B->A) cannot deadlock.
 	LockAccounts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	MarkTopupProcessing(ctx context.Context, arg MarkTopupProcessingParams) (int64, error)
 	// pattern is an escaped LIKE prefix; after is the last username of the previous page.
 	SearchAccounts(ctx context.Context, arg SearchAccountsParams) ([]SearchAccountsRow, error)
+	// The first intent saved wins.
+	SetTopupIntent(ctx context.Context, arg SetTopupIntentParams) (Topup, error)
+	SucceedTopup(ctx context.Context, arg SucceedTopupParams) (Topup, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -3,11 +3,7 @@
 package integration
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,7 +12,6 @@ import (
 
 	"github.com/Youssef-codin/topr/internal/auth"
 	"github.com/Youssef-codin/topr/internal/httpapi"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,29 +21,18 @@ type body = map[string]any
 type client struct {
 	t       *testing.T
 	handler http.Handler
-	key     ed25519.PrivateKey
 	topups  *fakeProvider
 }
 
-// newClient serves the real API, with tokens checked against a local JWKS.
+// newClient serves the real API.
 func newClient(t *testing.T) *client {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
-	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, `{"keys":[{"kid":"k","kty":"OKP","crv":"Ed25519","x":%q}]}`,
-			base64.RawURLEncoding.EncodeToString(public))
-	}))
-	t.Cleanup(jwks.Close)
-	verifier, err := auth.NewVerifier(auth.Config{Issuer: "test", JWKSURL: jwks.URL})
-	require.NoError(t, err)
-
 	topupSvc, provider := newTopups()
-	return &client{t: t, key: private, topups: provider, handler: httpapi.New(httpapi.Deps{
-		Auth: verifier, Accounts: accts, Transfers: xfers, Topups: topupSvc,
+	return &client{t: t, topups: provider, handler: httpapi.New(httpapi.Deps{
+		Accounts: accts, Transfers: xfers, Topups: topupSvc,
 	})}
 }
 
-// do sends a request as user, or with no token if user is empty.
+// do sends a request as the gateway would for user, or with no user if empty.
 func (c *client) do(user, method, path string, in any) (int, body) {
 	c.t.Helper()
 	raw, ok := in.(string)
@@ -59,13 +43,7 @@ func (c *client) do(user, method, path string, in any) (int, body) {
 	}
 	r := httptest.NewRequest(method, path, strings.NewReader(raw))
 	if user != "" {
-		token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, jwt.MapClaims{
-			"iss": "test", "sub": user, "aud": []string{"topr"}, "exp": time.Now().Add(time.Minute).Unix(),
-		})
-		token.Header["kid"] = "k"
-		signed, err := token.SignedString(c.key)
-		require.NoError(c.t, err)
-		r.Header.Set(auth.Header, signed)
+		r.Header.Set(auth.Header, user)
 	}
 	w := httptest.NewRecorder()
 	c.handler.ServeHTTP(w, r)
@@ -89,8 +67,15 @@ func TestHTTP_AuthAndAccounts_Integration(t *testing.T) {
 	c := newClient(t)
 
 	c.expect(204, "", "GET", "/healthx", nil)
-	c.expect(401, "", "GET", "/accounts/me", nil)
-	c.expect(401, "", "POST", "/webhook/stripe", nil)
+	for _, route := range []string{
+		"POST /accounts", "GET /accounts", "GET /accounts/me",
+		"POST /transfers", "GET /transfers", "GET /transfers/x", "DELETE /transfers/x",
+		"POST /topups", "GET /topups", "GET /topups/x",
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		c.expect(403, "", method, path, nil)
+	}
+	c.expect(403, "", "POST", "/webhook/stripe", nil)
 	c.expect(403, "u1", "GET", "/accounts/me", nil)
 	c.expect(403, "u1", "GET", "/accounts?username=a", nil)
 	c.expect(403, "u1", "POST", "/transfers", body{"id": newID(), "to": newID(), "amount": 1})

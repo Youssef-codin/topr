@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -28,7 +29,7 @@ func TestFunctionURL(t *testing.T) {
 		assert.Equal(t, http.MethodPost, r.Method)
 		assert.Equal(t, "//transfers/a b", r.URL.Path)
 		assert.Equal(t, []string{"1", "2"}, r.URL.Query()["x"])
-		assert.Equal(t, "token", r.Header.Get("X-Access-Token"))
+		assert.Equal(t, "usr_1", r.Header.Get("X-User-Id"))
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
 		w.Write([]byte(`{"error":"no"}`))
@@ -36,7 +37,7 @@ func TestFunctionURL(t *testing.T) {
 
 	e := event(http.MethodPost, "//transfers/a%20b")
 	e.RawQueryString = "x=1&x=2"
-	e.Headers["x-access-token"] = "token"
+	e.Headers["x-user-id"] = "usr_1"
 	e.Body, e.IsBase64Encoded = base64.StdEncoding.EncodeToString(payload), true
 
 	res, err := handler(context.Background(), e)
@@ -63,6 +64,13 @@ func TestWebhookLambdaServesOnlyTheWebhook(t *testing.T) {
 	}
 }
 
+func TestLocalServerIsLoopbackOnly(t *testing.T) {
+	host, port, err := net.SplitHostPort(localServer("3000", nil).Addr)
+	require.NoError(t, err)
+	assert.True(t, net.ParseIP(host).IsLoopback(), host)
+	assert.Equal(t, "3000", port)
+}
+
 func TestLoadConfig(t *testing.T) {
 	load := func(role string, set ...string) error {
 		vars := map[string]string{}
@@ -73,11 +81,11 @@ func TestLoadConfig(t *testing.T) {
 		return err
 	}
 
-	assert.NoError(t, load(roleAPI, "DB_URL", "AUTH_ISSUER", "AUTH_JWKS_URL", "STRIPE_SECRET_KEY"))
+	assert.NoError(t, load(roleAPI, "DB_URL", "STRIPE_SECRET_KEY"))
 	assert.NoError(t, load(roleWebhook, "DB_URL", "STRIPE_WEBHOOK_SECRET"))
 	assert.NoError(t, load(roleScheduler, "GOOSE_DBSTRING"))
 	assert.ErrorContains(t, load(roleWebhook, "DB_URL"), "STRIPE_WEBHOOK_SECRET")
-	assert.ErrorContains(t, load(roleAPI, "DB_URL"), "AUTH_ISSUER")
+	assert.ErrorContains(t, load(roleAPI, "DB_URL"), "STRIPE_SECRET_KEY")
 	assert.ErrorContains(t, load(roleScheduler), "DB_URL")
 	for _, role := range []string{"", "API", "all"} {
 		assert.ErrorContains(t, load(role, "DB_URL"), "TOPR_ROLE")

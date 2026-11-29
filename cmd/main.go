@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/Youssef-codin/topr/internal/accounts"
-	"github.com/Youssef-codin/topr/internal/auth"
 	"github.com/Youssef-codin/topr/internal/db"
 	"github.com/Youssef-codin/topr/internal/httpapi"
 	"github.com/Youssef-codin/topr/internal/ledger"
@@ -68,11 +68,7 @@ func run(ctx context.Context) error {
 
 	switch role {
 	case roleAPI:
-		handler, err := app.api()
-		if err != nil {
-			return err
-		}
-		lambda.Start(functionURL(handler))
+		lambda.Start(functionURL(app.api()))
 	case roleWebhook:
 		lambda.Start(functionURL(app.webhook()))
 	case roleScheduler:
@@ -85,7 +81,6 @@ func run(ctx context.Context) error {
 
 type config struct {
 	dbURL  string
-	auth   auth.Config
 	stripe stripe.Config
 }
 
@@ -117,7 +112,6 @@ func loadConfig(role string, getenv func(string) string) (config, error) {
 			roleAPI, roleWebhook, roleScheduler, role)
 	}
 	if role == roleAPI || role == roleLocal {
-		cfg.auth = auth.Config{Issuer: need("AUTH_ISSUER"), JWKSURL: need("AUTH_JWKS_URL")}
 		cfg.stripe.SecretKey = need("STRIPE_SECRET_KEY")
 	}
 	if role == roleWebhook || role == roleLocal {
@@ -147,17 +141,13 @@ func newApp(database *db.DB, cfg config) *app {
 	}
 }
 
-func (a *app) api() (http.Handler, error) {
-	verifier, err := auth.NewVerifier(a.cfg.auth)
-	if err != nil {
-		return nil, err
-	}
+// api trusts X-User-Id, so only the gateway may be able to reach it.
+func (a *app) api() http.Handler {
 	return httpapi.New(httpapi.Deps{
-		Auth:      verifier,
 		Accounts:  a.accounts,
 		Transfers: a.transfers,
 		Topups:    a.topups,
-	}), nil
+	})
 }
 
 // webhook is the only thing the public Lambda serves.
@@ -182,12 +172,8 @@ func (a *app) runDue(ctx context.Context) error {
 
 // serveLocal stands in for all three Lambdas during development.
 func (a *app) serveLocal(ctx context.Context) error {
-	api, err := a.api()
-	if err != nil {
-		return err
-	}
 	mux := http.NewServeMux()
-	mux.Handle("/", api)
+	mux.Handle("/", a.api())
 	mux.Handle("POST "+webhookPath, a.webhook())
 
 	go func() {
@@ -196,11 +182,17 @@ func (a *app) serveLocal(ctx context.Context) error {
 		}
 	}()
 
-	srv := &http.Server{
-		Addr:              ":" + env.GetEnvVar("PORT", "3000"),
-		Handler:           mux,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	srv := localServer(env.GetEnvVar("PORT", "3000"), mux)
 	slog.Info("listening", "addr", srv.Addr)
 	return srv.ListenAndServe()
+}
+
+// localServer listens on loopback only: the API believes any X-User-Id, so
+// another machine must not be able to reach it.
+func localServer(port string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              net.JoinHostPort("127.0.0.1", port),
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 }

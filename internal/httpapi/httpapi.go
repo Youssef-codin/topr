@@ -1,5 +1,5 @@
 // Package httpapi is the user-facing API. Every route but the health check
-// needs an access token. The provider webhook is not served here.
+// needs a user, named by the gateway. The provider webhook is not served here.
 package httpapi
 
 import (
@@ -24,7 +24,6 @@ import (
 const maxBodyBytes = 16 << 10
 
 type Deps struct {
-	Auth      *auth.Verifier
 	Accounts  *accounts.Service
 	Transfers *transfers.Service
 	Topups    *topups.Service
@@ -55,7 +54,7 @@ func New(deps Deps) http.Handler {
 	root.HandleFunc("GET /healthx", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	root.Handle("/", deps.Auth.Middleware(private))
+	root.Handle("/", auth.Middleware(private))
 	return root
 }
 
@@ -71,6 +70,7 @@ var errNoAccount = errors.New("open an account first")
 
 // statuses maps the errors clients may see. Anything else is a 500 whose cause
 // is only logged. Avoid 401 here: clients read it as "refresh the token".
+// Every service call takes the caller's account, which is the permission check.
 var statuses = []struct {
 	err    error
 	status int
@@ -122,11 +122,11 @@ func handle(h handlerFunc) http.HandlerFunc {
 	}
 }
 
-// account is the caller's account, found by the token's subject.
+// account is the caller's account, found by their id in identity.
 func (s *server) account(r *http.Request) (repo.Account, error) {
 	userID, ok := auth.UserID(r.Context())
 	if !ok {
-		return repo.Account{}, errors.New("no verified user in context")
+		return repo.Account{}, errors.New("no user in context")
 	}
 	account, err := s.Accounts.GetByUserID(r.Context(), userID)
 	if errors.Is(err, accounts.ErrNotFound) {

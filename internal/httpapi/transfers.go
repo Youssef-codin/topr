@@ -28,7 +28,7 @@ func (s *server) createTransfer(r *http.Request) (any, error) {
 	}
 	return s.Transfers.Create(r.Context(), transfers.CreateParams{
 		ID:          body.ID,
-		From:        account.ID, // from the token, never the body
+		From:        account.ID, // the caller's, never from the body
 		To:          body.To,
 		Amount:      body.Amount,
 		Note:        body.Note,

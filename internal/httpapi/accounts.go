@@ -30,7 +30,7 @@ func (s *server) openAccount(r *http.Request) (any, error) {
 	}
 	userID, ok := auth.UserID(r.Context())
 	if !ok {
-		return nil, errors.New("no verified user in context")
+		return nil, errors.New("no user in context")
 	}
 	account, err := s.Accounts.Open(r.Context(), userID, body.Username)
 	if err != nil {

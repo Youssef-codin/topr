@@ -93,11 +93,11 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 ## 5. Decisions (locked)
 
 - **Shape** — Modular monolith. Modules own jobs, not tables. Rules in Go; database constraints as the safety net.
-- **Auth** — Hono + better-auth (shared identity service) handles routing and rate limiting. Go verifies the JWT and reads `sub`. JWKS cached in Lambda memory only. Go does no rate limiting, throttling or other gateway concerns.
+- **Auth** — Hono + better-auth (shared identity service) handles routing and rate limiting. Hono passes the access token in `X-Access-Token` (`Authorization` carries Hono's AWS signature). Go checks the EdDSA signature, issuer, expiry and that `aud` includes `topr`, then reads `sub`; it trusts no other identity header. JWKS cached in Lambda memory only. Go does no rate limiting, throttling or other gateway concerns.
 - **No Redis** — No Redis/Upstash anywhere. No caches in front of Postgres; Postgres is the only store. The current `internal/db/redisDb` caches, Redis-backed rate limiting and the Redis service in compose/tests all go.
 - **Network** — API Lambda is private, reachable only from Hono. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda every minute.
 - **accounts** — `id` (v7), `user_id` (identity, unique), `username` (copied once, immutable), `balance` (`CHECK ≥ 0`, piastres), `created_at`. One system row: `stripe_clearing`, which may go negative.
-- **Open account** — Idempotent through `ON CONFLICT (user_id)`. Hono then adds the `topr` product in identity.
+- **Open account** — Idempotent through `ON CONFLICT (user_id)`. The client first opens the `topr` product in identity, which puts `topr` in its token's `aud`.
 - **Search** — By username prefix over Topr accounts only. No email search.
 - **Ledger** — `Move(txCtx, from, to, amount, ref)` is the only balance writer. Guarded debit, then credit, then entries that sum to zero. Never starts its own transaction.
 - **Transactions** — Via `txCtx`. Rewrite `StartTx` so it doesn't nest, use a `WithTx` helper, and always check commit errors.

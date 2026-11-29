@@ -63,6 +63,7 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 - Scheduled transfers stay pending until a tick claims them.
 - Cancel and Execute race safely: the row lock decides and the loser updates zero rows.
 - Insufficient funds marks the transfer `failed` in the same transaction.
+- A due transfer that errors unexpectedly stays pending. `RunDue` skips it for the rest of that run and the next tick retries it.
 - Replaying the same id returns the stored result.
 
 ## 4. Status lifecycles
@@ -99,6 +100,7 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 - **accounts** — `id` (v7), `user_id` (identity, unique), `username` (picked by the user when opening the account: 3–30 of `a-z 0-9 _`, unique, immutable), `balance` (`CHECK ≥ 0`, piastres), `created_at`. One system row: `stripe_clearing`, which may go negative.
 - **Open account** — Idempotent through `ON CONFLICT (user_id)`. The client first opens the `topr` product in identity, which puts `topr` in its token's `aud`.
 - **Search** — By username prefix over Topr accounts only. No email search.
+- **Identity events** — Topr does not subscribe to them; usernames are its own.
 - **Ledger** — `Move(txCtx, from, to, amount, ref)` is the only balance writer. Guarded debit, then credit, then entries that sum to zero. Never starts its own transaction.
 - **Transactions** — Via `txCtx`. Rewrite `StartTx` so it doesn't nest, use a `WithTx` helper, and always check commit errors.
 - **Top-ups** — Minimum 1000 piastres. Client UUIDv7 serves as both the row id and the Stripe Idempotency-Key. Guarded status update, no `processed_events` table for now. `payment_failed` is not final.

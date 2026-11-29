@@ -1,6 +1,7 @@
 # Topr — Product Requirements Document
 
-> Status: Draft for the rewrite
+> Status: Superseded by [SPEC.md](SPEC.md) wherever they differ. Kept for its
+> money-safety requirements and test cases.
 > Owner: Youssef
 > Last updated: 2026-06-14
 

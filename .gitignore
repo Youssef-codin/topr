@@ -35,5 +35,4 @@ tmp/
 .opencode/
 
 # Build output
-bin/bootstrap
-bin/lambda.zip
+bin/

@@ -1,19 +1,4 @@
 services:
-  server:
-    image: cosmtrek/air
-    working_dir: /app
-    ports:
-      - "3000:3000"
-    environment:
-      - DATABASE_URL=postgres://joe-arch:password@db:5432/topr
-      - PORT=3000
-      - GIN_MODE=release
-    volumes:
-      - .:/app
-    depends_on:
-      db:
-        condition: service_healthy
-
   db:
     image: postgres:17-alpine
     environment:

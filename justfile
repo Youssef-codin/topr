@@ -18,6 +18,12 @@ stripe:
 build:
     go build -o bin/app ./cmd
 
+# One zip for all three Lambdas (provided.al2023, arm64).
+[group('build')]
+build-lambda:
+    CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bin/bootstrap ./cmd
+    cd bin && zip -q -FS lambda.zip bootstrap
+
 # ── Test ───────────────────────────────────────────────────────────────────────
 
 [group('test')]

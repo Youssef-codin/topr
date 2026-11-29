@@ -11,11 +11,18 @@ import (
 )
 
 type Querier interface {
+	CancelTransfer(ctx context.Context, arg CancelTransferParams) (Transfer, error)
+	ClaimDueTransfer(ctx context.Context) (Transfer, error)
+	ClaimTransfer(ctx context.Context, id uuid.UUID) (Transfer, error)
 	CreditAccount(ctx context.Context, arg CreditAccountParams) (int64, error)
 	DebitAccount(ctx context.Context, arg DebitAccountParams) (int64, error)
+	FinishTransfer(ctx context.Context, arg FinishTransferParams) (Transfer, error)
 	GetAccountByUserID(ctx context.Context, userID string) (Account, error)
+	GetTransfer(ctx context.Context, id uuid.UUID) (Transfer, error)
 	InsertAccount(ctx context.Context, arg InsertAccountParams) error
 	InsertLedgerEntry(ctx context.Context, arg InsertLedgerEntryParams) error
+	InsertTransfer(ctx context.Context, arg InsertTransferParams) (Transfer, error)
+	ListTransfers(ctx context.Context, arg ListTransfersParams) ([]Transfer, error)
 	// Locks in id order so opposing moves (A->B, B->A) cannot deadlock.
 	LockAccounts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	// pattern is an escaped LIKE prefix; after is the last username of the previous page.

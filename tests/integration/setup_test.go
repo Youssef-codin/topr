@@ -12,7 +12,9 @@ import (
 
 	"github.com/Youssef-codin/topr/internal/accounts"
 	"github.com/Youssef-codin/topr/internal/db"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
 	"github.com/Youssef-codin/topr/internal/ledger"
+	"github.com/Youssef-codin/topr/internal/transfers"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
@@ -24,6 +26,7 @@ var (
 	database *db.DB
 	books    *ledger.Ledger
 	accts    *accounts.Service
+	xfers    *transfers.Service
 )
 
 func TestMain(m *testing.M) {
@@ -66,6 +69,7 @@ func run(m *testing.M) int {
 	database = db.New(pool)
 	books = ledger.New(database)
 	accts = accounts.NewService(database)
+	xfers = transfers.NewService(database, books)
 
 	return m.Run()
 }
@@ -102,6 +106,13 @@ func balance(t *testing.T, id uuid.UUID) (b int64) {
 	require.NoError(t, pool.QueryRow(context.Background(),
 		`SELECT balance FROM accounts WHERE id = $1`, id).Scan(&b))
 	return b
+}
+
+func status(t *testing.T, id uuid.UUID) (s repo.TransferStatus) {
+	t.Helper()
+	require.NoError(t, pool.QueryRow(context.Background(),
+		`SELECT status FROM transfers WHERE id = $1`, id).Scan(&s))
+	return s
 }
 
 // checkBooks asserts that balances sum to zero and match the ledger entries.

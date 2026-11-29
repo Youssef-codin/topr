@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Youssef-codin/topr/internal/accounts"
@@ -96,6 +97,10 @@ func TestAccounts_Open_Integration(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "alice", again.Username, "username is immutable")
 
+	for _, bad := range []string{"", "ab", "Alice", "al ice", "alice\n", strings.Repeat("a", 31)} {
+		_, err = accts.Open(ctx, "user-2", bad)
+		assert.ErrorIs(t, err, accounts.ErrInvalidUsername, "%q", bad)
+	}
 	_, err = accts.Open(ctx, "user-2", "alice")
 	assert.ErrorIs(t, err, accounts.ErrUsernameTaken)
 	_, err = accts.Open(ctx, "user-2", "stripe_clearing")

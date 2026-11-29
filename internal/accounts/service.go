@@ -4,6 +4,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/Youssef-codin/topr/internal/db"
@@ -16,10 +17,13 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("account not found")
-	ErrUsernameTaken = errors.New("username taken")
-	ErrInvalidInput  = errors.New("user id and username are required")
+	ErrNotFound        = errors.New("account not found")
+	ErrUsernameTaken   = errors.New("username taken")
+	ErrInvalidInput    = errors.New("user id is required")
+	ErrInvalidUsername = errors.New("username must be 3-30 of a-z, 0-9 and _")
 )
+
+var usernamePattern = regexp.MustCompile(`^[a-z0-9_]{3,30}$`)
 
 type Match struct {
 	ID       uuid.UUID `json:"id"`
@@ -35,10 +39,13 @@ func NewService(database *db.DB) *Service {
 }
 
 // Open creates the user's account, or returns the existing one unchanged. The
-// username is copied on first open and never updated.
+// user picks the username on first open and it never changes.
 func (s *Service) Open(ctx context.Context, userID, username string) (repo.Account, error) {
-	if userID == "" || username == "" {
+	if userID == "" {
 		return repo.Account{}, ErrInvalidInput
+	}
+	if !usernamePattern.MatchString(username) {
+		return repo.Account{}, ErrInvalidUsername
 	}
 	id, err := uuid.NewV7()
 	if err != nil {

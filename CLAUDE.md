@@ -17,7 +17,8 @@ just sqlc-gen         # regenerate sqlc types after SQL changes
 
 Run a single test:
 ```bash
-go test ./internal/wallet/... -run TestGetByUserId -v
+go test ./internal/auth -run TestVerify -v
+go test -tags=integration ./tests/integration -run TestTransfer_ConcurrentReplay -v
 ```
 
 ### Transactions / database

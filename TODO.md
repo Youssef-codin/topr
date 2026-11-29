@@ -1,8 +1,5 @@
 # TODO
 
-- [ ] Rewrite
+- [ ] Expire unpaid top-ups (and cancel their payment intents)
 - [ ] Add AI analytics
-- [ ] Add caching for login
-- [ ] add Idempotency for transfer
-- [ ] add Pagination
-- [ ] add paymob
+- [ ] Add Paymob

@@ -1,125 +1,73 @@
 -- +goose Up
--- +goose StatementBegin
-CREATE TYPE transaction_type AS ENUM ('debit', 'credit');
-CREATE TYPE transaction_status AS ENUM ('pending', 'processing', 'completed', 'failed', 'reversed', 'reversing', 'cancelled');
 CREATE TYPE transfer_status AS ENUM ('pending', 'completed', 'failed', 'cancelled');
+CREATE TYPE topup_status AS ENUM ('pending', 'processing', 'succeeded', 'canceled', 'expired');
 
-CREATE TABLE users (
-    id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email               TEXT NOT NULL UNIQUE,
-    password            TEXT NOT NULL,
-    full_name           TEXT NOT NULL,
-    refresh_token       TEXT UNIQUE,
-    token_expires_at    TIMESTAMPTZ,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at          TIMESTAMPTZ
+-- An account belongs to either a user or a payment provider. Provider rows are
+-- clearing accounts: money enters the books through them, so they are the only
+-- accounts allowed to go negative. There is one per provider.
+CREATE TABLE accounts (
+    id         UUID PRIMARY KEY,
+    user_id    TEXT UNIQUE,
+    provider   TEXT UNIQUE,
+    username   TEXT COLLATE "C" NOT NULL UNIQUE,
+    balance    BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK ((user_id IS NULL) <> (provider IS NULL)),
+    CHECK (balance >= 0 OR provider IS NOT NULL)
 );
 
-CREATE TABLE wallets (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id     UUID NOT NULL UNIQUE REFERENCES users(id),
-    balance     BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at  TIMESTAMPTZ
+-- Adding a provider means adding its clearing account here.
+INSERT INTO accounts (id, provider, username)
+VALUES (gen_random_uuid(), 'stripe', 'stripe_clearing');
+
+CREATE TABLE ledger_entries (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id UUID NOT NULL REFERENCES accounts(id),
+    amount     BIGINT NOT NULL CHECK (amount <> 0),
+    ref_type   TEXT NOT NULL CHECK (ref_type IN ('transfer', 'topup')),
+    ref_id     UUID NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- Safety net: one transfer or top-up can touch an account only once.
+    UNIQUE (ref_type, ref_id, account_id)
 );
+
+CREATE INDEX idx_ledger_entries_account ON ledger_entries (account_id, id);
 
 CREATE TABLE transfers (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    from_wallet_id  UUID NOT NULL REFERENCES wallets(id),
-    to_wallet_id    UUID NOT NULL REFERENCES wallets(id),
-    amount          BIGINT NOT NULL CHECK (amount > 0),
-    status          transfer_status NOT NULL DEFAULT 'pending',
-    note            TEXT,
-    debit_transaction_id    UUID UNIQUE,
-    credit_transaction_id   UUID UNIQUE,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at      TIMESTAMPTZ
-);
-
-CREATE TABLE transactions (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    wallet_id   UUID NOT NULL REFERENCES wallets(id),
-    amount      BIGINT NOT NULL CHECK (amount > 0),
-    type        transaction_type NOT NULL,
-    status      transaction_status NOT NULL DEFAULT 'pending',
-    description TEXT DEFAULT NULL,
-    transfer_id UUID REFERENCES transfers(id) DEFERRABLE INITIALLY DEFERRED,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at  TIMESTAMPTZ
-);
-
-ALTER TABLE transfers
-    ADD CONSTRAINT fk_debit_transaction
-        FOREIGN KEY (debit_transaction_id) REFERENCES transactions(id) DEFERRABLE INITIALLY DEFERRED,
-    ADD CONSTRAINT fk_credit_transaction
-        FOREIGN KEY (credit_transaction_id) REFERENCES transactions(id) DEFERRABLE INITIALLY DEFERRED;
-
-CREATE TABLE scheduled_transfers (
-    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    transfer_id  UUID NOT NULL UNIQUE REFERENCES transfers(id),
-    scheduled_at TIMESTAMPTZ NOT NULL,
-    executed_at  TIMESTAMPTZ,
+    id           UUID PRIMARY KEY,
+    from_account UUID NOT NULL REFERENCES accounts(id),
+    to_account   UUID NOT NULL REFERENCES accounts(id),
+    amount       BIGINT NOT NULL CHECK (amount > 0),
+    note         TEXT,
+    status       transfer_status NOT NULL DEFAULT 'pending',
+    scheduled_at TIMESTAMPTZ,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    deleted_at   TIMESTAMPTZ
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (from_account <> to_account)
 );
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
-CREATE INDEX idx_users_name ON users(full_name);
-CREATE INDEX idx_users_name_trgm ON users USING GIN (full_name gin_trgm_ops);
-CREATE INDEX idx_wallets_user_id ON wallets(user_id);
-CREATE INDEX idx_transactions_wallet_id ON transactions(wallet_id);
-CREATE INDEX idx_transactions_transfer_id ON transactions(transfer_id);
-CREATE INDEX idx_transfers_from_wallet_id ON transfers(from_wallet_id);
-CREATE INDEX idx_transfers_to_wallet_id ON transfers(to_wallet_id);
-CREATE INDEX idx_scheduled_transfers_scheduled_at ON scheduled_transfers(scheduled_at);
+CREATE INDEX idx_transfers_from ON transfers (from_account, id);
+CREATE INDEX idx_transfers_to ON transfers (to_account, id);
+CREATE INDEX idx_transfers_due ON transfers (scheduled_at)
+    WHERE status = 'pending' AND scheduled_at IS NOT NULL;
 
-CREATE OR REPLACE FUNCTION set_updated_at()
-RETURNS TRIGGER AS $$
-BEGIN
-NEW.updated_at = NOW();
-RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+CREATE TABLE topups (
+    id                 UUID PRIMARY KEY,
+    account_id         UUID NOT NULL REFERENCES accounts(id),
+    amount             BIGINT NOT NULL CHECK (amount >= 1000),
+    status             topup_status NOT NULL DEFAULT 'pending',
+    provider           TEXT NOT NULL,
+    provider_intent_id TEXT UNIQUE,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
-CREATE TRIGGER users_set_updated_at
-BEFORE UPDATE ON users
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-CREATE TRIGGER wallets_set_updated_at
-BEFORE UPDATE ON wallets
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
-CREATE TRIGGER transfers_set_updated_at
-BEFORE UPDATE ON transfers
-FOR EACH ROW EXECUTE FUNCTION set_updated_at();
-
--- +goose StatementEnd
+CREATE INDEX idx_topups_account ON topups (account_id, id);
 
 -- +goose Down
--- +goose StatementBegin
-DROP TRIGGER IF EXISTS transfers_set_updated_at ON transfers;
-DROP TRIGGER IF EXISTS wallets_set_updated_at ON wallets;
-DROP TRIGGER IF EXISTS users_set_updated_at ON users;
-
-DROP INDEX IF EXISTS idx_users_name_trgm;
-DROP EXTENSION IF EXISTS pg_trgm;
-DROP FUNCTION IF EXISTS set_updated_at();
-
-DROP TABLE IF EXISTS scheduled_transfers;
-
-ALTER TABLE transfers DROP CONSTRAINT IF EXISTS fk_debit_transaction;
-ALTER TABLE transfers DROP CONSTRAINT IF EXISTS fk_credit_transaction;
-
-DROP TABLE IF EXISTS transactions;
-DROP TABLE IF EXISTS transfers;
-DROP TABLE IF EXISTS wallets;
-DROP TABLE IF EXISTS users;
-
-DROP TYPE IF EXISTS transfer_status;
-DROP TYPE IF EXISTS transaction_status;
-DROP TYPE IF EXISTS transaction_type;
--- +goose StatementEnd
+DROP TABLE topups;
+DROP TABLE transfers;
+DROP TABLE ledger_entries;
+DROP TABLE accounts;
+DROP TYPE topup_status;
+DROP TYPE transfer_status;

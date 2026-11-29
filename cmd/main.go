@@ -1,45 +1,206 @@
+// Command topr runs as one of three Lambdas, chosen by TOPR_ROLE: api, webhook
+// or scheduler. Run outside Lambda it does all three in one process.
 package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/Youssef-codin/topr/internal/accounts"
+	"github.com/Youssef-codin/topr/internal/auth"
+	"github.com/Youssef-codin/topr/internal/db"
+	"github.com/Youssef-codin/topr/internal/httpapi"
+	"github.com/Youssef-codin/topr/internal/ledger"
+	"github.com/Youssef-codin/topr/internal/payment/stripe"
+	"github.com/Youssef-codin/topr/internal/topups"
+	"github.com/Youssef-codin/topr/internal/transfers"
 	"github.com/Youssef-codin/topr/internal/utils/env"
+	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
 
-// Temporary entrypoint: only a health check until the rewrite's HTTP handlers
-// and Lambda entrypoints exist.
-func main() {
-	_ = godotenv.Load(".env.local")
-	ctx := context.Background()
+const (
+	roleAPI       = "api"
+	roleWebhook   = "webhook"
+	roleScheduler = "scheduler"
+	roleLocal     = "local" // everything; never on Lambda
+)
 
-	pool, err := pgxpool.New(ctx, env.GetEnvVar("GOOSE_DBSTRING", ""))
-	if err != nil {
-		slog.Error("invalid database config", "error", err)
+const webhookPath = "/webhook/stripe"
+
+func main() {
+	if err := run(context.Background()); err != nil {
+		slog.Error("startup failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context) error {
+	onLambda := os.Getenv("AWS_LAMBDA_RUNTIME_API") != ""
+	role := roleLocal
+	if onLambda {
+		slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+		role = os.Getenv("TOPR_ROLE")
+	} else {
+		_ = godotenv.Load(".env.local")
+	}
+
+	cfg, err := loadConfig(role, os.Getenv)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, cfg.dbURL)
+	if err != nil {
+		return fmt.Errorf("database config: %w", err)
 	}
 	defer pool.Close()
 	if err := pool.Ping(ctx); err != nil {
-		slog.Error("connection to db failed", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("connect to database: %w", err)
+	}
+	app := newApp(db.New(pool), cfg)
+
+	switch role {
+	case roleAPI:
+		handler, err := app.api()
+		if err != nil {
+			return err
+		}
+		lambda.Start(functionURL(handler))
+	case roleWebhook:
+		lambda.Start(functionURL(app.webhook()))
+	case roleScheduler:
+		lambda.Start(app.runDue)
+	default:
+		return app.serveLocal(ctx)
+	}
+	return nil
+}
+
+type config struct {
+	dbURL  string
+	auth   auth.Config
+	stripe stripe.Config
+}
+
+// loadConfig requires only what the role uses, so each Lambda holds only its own
+// secrets.
+func loadConfig(role string, getenv func(string) string) (config, error) {
+	var missing []string
+	need := func(name string) string {
+		value := getenv(name)
+		if value == "" {
+			missing = append(missing, name)
+		}
+		return value
 	}
 
+	var cfg config
+	if url := getenv("DB_URL"); url != "" {
+		cfg.dbURL = url
+	} else if url = getenv("GOOSE_DBSTRING"); url != "" {
+		cfg.dbURL = url
+	} else {
+		missing = append(missing, "DB_URL")
+	}
+
+	switch role {
+	case roleAPI, roleWebhook, roleScheduler, roleLocal:
+	default:
+		return config{}, fmt.Errorf("TOPR_ROLE must be %s, %s or %s, got %q",
+			roleAPI, roleWebhook, roleScheduler, role)
+	}
+	if role == roleAPI || role == roleLocal {
+		cfg.auth = auth.Config{Issuer: need("AUTH_ISSUER"), JWKSURL: need("AUTH_JWKS_URL")}
+		cfg.stripe.SecretKey = need("STRIPE_SECRET_KEY")
+	}
+	if role == roleWebhook || role == roleLocal {
+		cfg.stripe.WebhookSecret = need("STRIPE_WEBHOOK_SECRET")
+	}
+
+	if len(missing) > 0 {
+		return config{}, errors.New("missing environment variables: " + strings.Join(missing, ", "))
+	}
+	return cfg, nil
+}
+
+type app struct {
+	cfg       config
+	accounts  *accounts.Service
+	transfers *transfers.Service
+	topups    *topups.Service
+}
+
+func newApp(database *db.DB, cfg config) *app {
+	books := ledger.New(database)
+	return &app{
+		cfg:       cfg,
+		accounts:  accounts.NewService(database),
+		transfers: transfers.NewService(database, books),
+		topups:    topups.NewService(database, books, stripe.New(cfg.stripe)),
+	}
+}
+
+func (a *app) api() (http.Handler, error) {
+	verifier, err := auth.NewVerifier(a.cfg.auth)
+	if err != nil {
+		return nil, err
+	}
+	return httpapi.New(httpapi.Deps{
+		Auth:      verifier,
+		Accounts:  a.accounts,
+		Transfers: a.transfers,
+		Topups:    a.topups,
+	}), nil
+}
+
+// webhook is the only thing the public Lambda serves.
+func (a *app) webhook() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthx", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
+	mux.Handle("POST "+webhookPath, topups.WebhookHandler(a.topups))
+	return mux
+}
+
+// runDue is one scheduler tick. Its error marks the invocation as failed.
+func (a *app) runDue(ctx context.Context) error {
+	done, err := a.transfers.RunDue(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "running due transfers", "processed", done, "error", err)
+		return err
+	}
+	if done > 0 {
+		slog.InfoContext(ctx, "ran due transfers", "processed", done)
+	}
+	return nil
+}
+
+// serveLocal stands in for all three Lambdas during development.
+func (a *app) serveLocal(ctx context.Context) error {
+	api, err := a.api()
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/", api)
+	mux.Handle("POST "+webhookPath, a.webhook())
+
+	go func() {
+		for range time.Tick(time.Minute) {
+			_ = a.runDue(ctx) // already logged
+		}
+	}()
+
 	srv := &http.Server{
 		Addr:              ":" + env.GetEnvVar("PORT", "3000"),
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	if err := srv.ListenAndServe(); err != nil {
-		slog.Error("server failed", "error", err)
-		os.Exit(1)
-	}
+	slog.Info("listening", "addr", srv.Addr)
+	return srv.ListenAndServe()
 }

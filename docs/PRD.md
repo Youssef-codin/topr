@@ -48,8 +48,9 @@ this PRD (sections 5–7).
 ## 4. Functional requirements
 
 ### 4.1 Auth
-- JWT-based auth with refresh tokens. Every wallet-mutating endpoint requires a
-  valid token; the acting user is derived from the token, never the request body.
+- The identity service and gateway own sign-up, login and sessions. Every
+  wallet-mutating endpoint requires a user, taken from the gateway's `X-User-Id`
+  header, never from the request body. See [SPEC.md](SPEC.md).
 
 ### 4.2 Wallet
 - Each user has exactly one wallet, created at registration, balance starts at 0.

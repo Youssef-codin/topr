@@ -18,6 +18,8 @@ import (
 	"github.com/Youssef-codin/topr/internal/topups"
 	"github.com/Youssef-codin/topr/internal/transfers"
 	"github.com/Youssef-codin/topr/internal/utils/api"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 )
 
@@ -34,28 +36,37 @@ type server struct{ Deps }
 func New(deps Deps) http.Handler {
 	s := &server{deps}
 
-	private := http.NewServeMux()
-	for pattern, h := range map[string]handlerFunc{
-		"POST /accounts":         s.openAccount,
-		"GET /accounts":          s.searchAccounts,
-		"GET /accounts/me":       s.getAccount,
-		"POST /transfers":        s.createTransfer,
-		"GET /transfers":         s.listTransfers,
-		"GET /transfers/{id}":    s.getTransfer,
-		"DELETE /transfers/{id}": s.cancelTransfer,
-		"POST /topups":           s.createTopup,
-		"GET /topups":            s.listTopups,
-		"GET /topups/{id}":       s.getTopup,
-	} {
-		private.Handle(pattern, handle(h))
-	}
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Logger)
+	r.Use(middleware.Recoverer)
 
-	root := http.NewServeMux()
-	root.HandleFunc("GET /healthx", func(w http.ResponseWriter, _ *http.Request) {
+	r.Get("/healthx", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	root.Handle("/", auth.Middleware(private))
-	return root
+
+	// Auth runs before routing, so a caller with no user cannot probe which
+	// routes exist: every path but the health check answers 403.
+	private := chi.NewRouter()
+	private.Use(auth.Middleware)
+	private.Route("/accounts", func(r chi.Router) {
+		r.Post("/", handle(s.openAccount))
+		r.Get("/", handle(s.searchAccounts))
+		r.Get("/me", handle(s.getAccount))
+	})
+	private.Route("/transfers", func(r chi.Router) {
+		r.Post("/", handle(s.createTransfer))
+		r.Get("/", handle(s.listTransfers))
+		r.Get("/{id}", handle(s.getTransfer))
+		r.Delete("/{id}", handle(s.cancelTransfer))
+	})
+	private.Route("/topups", func(r chi.Router) {
+		r.Post("/", handle(s.createTopup))
+		r.Get("/", handle(s.listTopups))
+		r.Get("/{id}", handle(s.getTopup))
+	})
+	r.Mount("/", private)
+	return r
 }
 
 // handlerFunc returns the body of a 200 response, or an error.
@@ -115,7 +126,7 @@ func handle(h handlerFunc) http.HandlerFunc {
 		}
 		if status >= http.StatusInternalServerError {
 			slog.ErrorContext(r.Context(), "request failed",
-				"request_id", r.Header.Get("X-Request-Id"),
+				"request_id", middleware.GetReqID(r.Context()),
 				"method", r.Method, "path", r.URL.Path, "status", status, "error", err)
 		}
 		api.Error(w, message, status)
@@ -153,7 +164,7 @@ func validText(s string) bool {
 }
 
 func pathID(r *http.Request) (uuid.UUID, error) {
-	id, err := uuid.Parse(r.PathValue("id"))
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		return uuid.Nil, requestError("invalid id")
 	}

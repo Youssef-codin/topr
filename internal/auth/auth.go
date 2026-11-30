@@ -13,6 +13,7 @@ import (
 	"net/http"
 
 	"github.com/Youssef-codin/topr/internal/utils/api"
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 // Header carries the user's id in identity, an opaque case-sensitive string.
@@ -32,7 +33,7 @@ func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID := r.Header.Get(Header)
 		if userID == "" {
-			slog.WarnContext(r.Context(), "request names no user", "request_id", r.Header.Get("X-Request-Id"))
+			slog.WarnContext(r.Context(), "request names no user", "request_id", middleware.GetReqID(r.Context()))
 			api.Error(w, "no user", http.StatusForbidden)
 			return
 		}

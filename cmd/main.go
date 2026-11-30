@@ -22,6 +22,8 @@ import (
 	"github.com/Youssef-codin/topr/internal/transfers"
 	"github.com/Youssef-codin/topr/internal/utils/env"
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -152,9 +154,11 @@ func (a *app) api() http.Handler {
 
 // webhook is the only thing the public Lambda serves.
 func (a *app) webhook() http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("POST "+webhookPath, topups.WebhookHandler(a.topups))
-	return mux
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Method(http.MethodPost, webhookPath, topups.WebhookHandler(a.topups))
+	return r
 }
 
 // runDue is one scheduler tick. Its error marks the invocation as failed.

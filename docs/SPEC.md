@@ -10,7 +10,7 @@ A modular Go monolith on Lambda behind a Hono gateway. Modules own jobs, not tab
 Client app (web/mobile) ──HTTPS──▶ Hono gateway (VPS; better-auth, rate limit)
 Client app ──pays with client_secret──▶ Stripe
 
-Hono ──JWT──▶ API Lambda (private, checks JWT; JWKS cached in memory)
+Hono ──X-User-Id (SigV4)──▶ API Lambda (function URL, AWS_IAM)
 Stripe ──payment_intent.*──▶ Webhook Lambda (public URL)
 EventBridge rate(1 minute) ──tick──▶ Scheduler Lambda (RunDue())
 
@@ -31,7 +31,7 @@ Go modules ──one tx per money move──▶ Postgres (accounts, ledger_entri
 | # | From → To | Action |
 |---|-----------|--------|
 | 1 | Client → Hono | `POST /topups {id, amount}` |
-| 2 | Hono → API Lambda | forward + JWT |
+| 2 | Hono → API Lambda | forward + `X-User-Id` |
 | 3 | API Lambda → Postgres | `INSERT` pending top-up |
 | 4 | API Lambda → Stripe | create PaymentIntent, `Idempotency-Key` = top-up id |
 | 5 | Stripe → API Lambda | intent id + `client_secret` |
@@ -94,11 +94,11 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 ## 5. Decisions (locked)
 
 - **Shape** — Modular monolith. Modules own jobs, not tables. Rules in Go; database constraints as the safety net.
-- **Auth** — Hono + better-auth (shared identity service) handles routing and rate limiting. Hono passes the access token in `X-Access-Token` (`Authorization` carries Hono's AWS signature). Go checks the EdDSA signature, issuer, expiry and that `aud` includes `topr`, then reads `sub`; it trusts no other identity header. JWKS cached in Lambda memory only. Go does no rate limiting, throttling or other gateway concerns.
+- **Auth** — Hono + better-auth (shared identity service) own sign-up, login, sessions, tokens, routing and rate limiting. Hono checks the token and sends `X-User-Id`. Go takes the user from that header (identity's `usr_…` id, stored as `accounts.user_id`), trusts no other header about who the user is, and rejects a request without it. It verifies no token, so this is only as safe as the network rule. What a user may do is still checked in Go. Go does no rate limiting, throttling or other gateway concerns.
 - **No Redis** — No Redis/Upstash anywhere. No caches in front of Postgres; Postgres is the only store. The current `internal/db/redisDb` caches, Redis-backed rate limiting and the Redis service in compose/tests all go.
-- **Network** — API Lambda is private, reachable only from Hono. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda every minute.
+- **Network** — The API Lambda's function URL is `AWS_IAM`, with invoke (`lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`) granted only to Hono's AWS identity. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda every minute.
 - **accounts** — `id` (v7), `user_id` (identity, unique), `username` (picked by the user when opening the account: 3–30 of `a-z 0-9 _`, unique, immutable), `balance` (`CHECK ≥ 0`, piastres), `created_at`. One system row: `stripe_clearing`, which may go negative.
-- **Open account** — Idempotent through `ON CONFLICT (user_id)`. The client first opens the `topr` product in identity, which puts `topr` in its token's `aud`.
+- **Open account** — Idempotent through `ON CONFLICT (user_id)`. The client first opens the `topr` product in identity, so that Hono lets its requests through.
 - **Search** — By username prefix over Topr accounts only. No email search.
 - **Identity events** — Topr does not subscribe to them; usernames are its own.
 - **Ledger** — `Move(txCtx, from, to, amount, ref)` is the only balance writer. Guarded debit, then credit, then entries that sum to zero. Never starts its own transaction.

@@ -34,12 +34,12 @@ test-unit:
 
 [group('test')]
 test-integration:
-    go test ./... tests/... -tags=integration -run '_Integration$' -v -p 1
+    go test ./... -tags=integration -run '_Integration$' -v -p 1
 
 [group('test')]
 coverage:
     mkdir -p docs
-    go test -tags=integration -coverprofile=coverage.out ./... tests/...
+    go test -tags=integration -coverprofile=coverage.out -coverpkg=./internal/... ./...
     go tool cover -html=coverage.out -o docs/coverage.html
 
 # ── Code Quality ───────────────────────────────────────────────────────────────
@@ -60,11 +60,11 @@ tidy:
 
 [group('docker')]
 up:
-    docker compose up -d db redis
+    docker compose up -d db
 
 [group('docker')]
 down:
-    docker compose down db redis
+    docker compose down db
 
 [group('docker')]
 logs *args:
@@ -97,14 +97,6 @@ migrate-status:
 [group('db')]
 migrate-create NAME="migration":
     goose create {{NAME}} sql
-
-[group('db')]
-seed-simple:
-    go run ./cmd/seed_simple
-
-[group('db')]
-seed:
-    go run ./cmd/seed
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 

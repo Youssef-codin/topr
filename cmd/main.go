@@ -3,89 +3,43 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
+	"time"
 
-	"github.com/Youssef-codin/topr/internal/db"
 	"github.com/Youssef-codin/topr/internal/utils/env"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
-	"github.com/redis/go-redis/v9"
 )
 
+// Temporary entrypoint: only a health check until the rewrite's HTTP handlers
+// and Lambda entrypoints exist.
 func main() {
-	for _, f := range []string{".env.local", "../.env.local", ".env.prod", "../.env.prod"} {
-		if godotenv.Load(f) == nil {
-			break
-		}
-	}
+	_ = godotenv.Load(".env.local")
 	ctx := context.Background()
 
-	cfg := config{
-		addr:        ":" + env.GetEnvVar("PORT", "3000"),
-		frontendURL: env.GetEnvVar("FRONTEND_URL", "http://localhost:8000"),
-		db: dbConfig{
-			dsn: env.GetEnvVar(
-				"GOOSE_DBSTRING",
-				"host=localhost user=joe-arch password=password port=5433 dbname=wrongdblol sslmode=disable",
-			),
-		},
-		redis: dbConfig{
-			dsn: env.GetEnvVar(
-				"REDIS_URL",
-				"redis://localhost:6379",
-			),
-		},
-		secret: env.GetEnvVar("JWT_SECRET", "secretlol"),
-		stripe: stripeConfig{
-			apiKey:        env.GetEnvVar("STRIPE_SECRET_KEY", ""),
-			webhookSecret: env.GetEnvVar("STRIPE_WEBHOOK_SECRET", ""),
-		},
-	}
-
-	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
-		AddSource: true,
-	}))
-	slog.SetDefault(logger)
-
-	pool, err := pgxpool.New(ctx, cfg.db.dsn)
+	pool, err := pgxpool.New(ctx, env.GetEnvVar("GOOSE_DBSTRING", ""))
 	if err != nil {
-		panic(err)
+		slog.Error("invalid database config", "error", err)
+		os.Exit(1)
 	}
 	defer pool.Close()
-
 	if err := pool.Ping(ctx); err != nil {
-		logger.Error("Connection to db FAILED", "error", err)
+		slog.Error("connection to db failed", "error", err)
 		os.Exit(1)
 	}
 
-	logger.Info("Connected to db")
-
-	database := db.New(pool)
-
-	redisOpt, err := redis.ParseURL(cfg.redis.dsn)
-	if err != nil {
-		panic(err)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthx", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := &http.Server{
+		Addr:              ":" + env.GetEnvVar("PORT", "3000"),
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
 	}
-
-	rdb := redis.NewClient(redisOpt)
-	defer rdb.Close()
-
-	if err := rdb.Ping(ctx).Err(); err != nil {
-		logger.Error("Connection to redis FAILED", "dsn", cfg.redis.dsn)
-	}
-
-	logger.Info("Connected to redis", "dsn", cfg.redis.dsn)
-
-	api := application{
-		config:    cfg,
-		db:        database,
-		redis:     rdb,
-		redisOpts: redisOpt,
-	}
-
-	handler := api.mount()
-	if err := api.run(handler); err != nil {
-		slog.Error("Server has failed to start, err", "err", err)
+	if err := srv.ListenAndServe(); err != nil {
+		slog.Error("server failed", "error", err)
 		os.Exit(1)
 	}
 }

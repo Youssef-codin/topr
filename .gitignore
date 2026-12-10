@@ -36,3 +36,11 @@ tmp/
 
 # Build output
 bin/
+
+# Terraform: providers, saved plans and per-person settings. .terraform.lock.hcl is committed.
+infra/.terraform/
+infra/plan
+infra/terraform.tfvars
+infra/backend.hcl
+*.tfstate
+*.tfstate.*

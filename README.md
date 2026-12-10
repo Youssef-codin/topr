@@ -122,55 +122,67 @@ No test calls Stripe.
 
 ## Deploying
 
-`just build-lambda` writes `bin/lambda.zip` for the `provided.al2023` runtime on
-arm64. Upload it to three functions and set each one's `TOPR_ROLE` and variables
-from the table above. Run the migrations against the database yourself.
+The cloud side is Terraform, in [`infra/`](infra/): the three functions, their
+URLs and roles, the scheduler's EventBridge rule, and topr-web's domain on
+Cloudflare. It goes up after portl's `core`, whose gateway user it names.
 
-- **api:** a function URL with `AWS_IAM` auth that only the gateway may invoke
-  (below).
-- **webhook:** a public function URL (below). In Stripe, point an endpoint at
-  `<url>/webhook/stripe` for `payment_intent.processing`, `.succeeded`,
-  `.canceled` and `.payment_failed`.
-- **scheduler:** an EventBridge rule with `rate(1 minute)`. No function URL.
+You need Terraform 1.10 or later, the AWS CLI signed in to the account the gateway
+signs for, a Cloudflare API token as `CLOUDFLARE_API_TOKEN` (Workers edit on
+the account, Workers Routes and DNS edit on the zone), and a
+Postgres database for `DB_URL`. Run the migrations against it yourself.
+
+```bash
+just build-lambda                                   # bin/lambda.zip, which Terraform uploads
+cd infra
+cp backend.hcl.example backend.hcl                  # portl's state bucket is fine
+cp terraform.tfvars.example terraform.tfvars        # fill it in
+terraform init -backend-config=backend.hcl
+terraform plan -out=plan                            # read it first
+terraform apply plan
+```
+
+**The state and saved plans hold secrets**: `DB_URL` and both Stripe keys, which
+are also the functions' environment. Keep the bucket private.
+
+The first apply needs topr-web's Worker to exist, so run `bun run deploy` in
+topr-web first. Then:
+
+1. **Stripe:** add an endpoint at `<webhook_url>webhook/stripe` for
+   `payment_intent.processing`, `.succeeded`, `.canceled` and
+   `.payment_failed`. Put its signing secret in `stripe_webhook_secret` and apply
+   again.
+2. **portl:** add `api_function_arn` to `product_function_arns` in its `core`
+   and apply there. Set the gateway's `TOPR_URL` to `api_url` and identity's
+   `TOPR_WEB_ORIGIN` to `web_origin`.
+3. **topr-web:** build with `VITE_API_URL=https://api.<your domain>/pay` and
+   deploy.
+
+To ship new code, run `just build-lambda` and plan and apply again.
 
 ### Who may invoke the API
 
-Anyone who can invoke the `api` function can act as any user, so this is the only
-thing protecting accounts. Never give it `NONE` auth.
+The `api` function believes any `X-User-Id`, so anyone who can invoke it can act
+as any user. Its function URL is `AWS_IAM`, and its policy grants
+`lambda:InvokeFunctionUrl` and `lambda:InvokeFunction` to
+`gateway_principal_arn` only. Never give it `NONE` auth.
 
-A function URL needs both `lambda:InvokeFunctionUrl` and
-`lambda:InvokeFunction`. Grant them to the gateway's IAM principal (ask the
-gateway's operator for the ARN) and to nobody else:
-
-```bash
-aws lambda create-function-url-config --function-name <api-function> --auth-type AWS_IAM
-aws lambda add-permission --function-name <api-function> \
-    --statement-id portl-gateway-url --action lambda:InvokeFunctionUrl \
-    --principal <gateway-arn> --function-url-auth-type AWS_IAM
-aws lambda add-permission --function-name <api-function> \
-    --statement-id portl-gateway-invoke --action lambda:InvokeFunction \
-    --principal <gateway-arn> --invoked-via-function-url
-```
-
-The gateway's IAM policy must allow the same two actions on this function, which
-is required if it is in another AWS account. Principals in your own account with a
-broad IAM policy can invoke it too, whatever the function's policy says, so check
-who has Lambda invoke rights there. The gateway's relay needs no grant, as Topr
-takes no user events.
+Principals in the same account with a broad IAM policy can invoke it too,
+whatever the function's policy says, so check who has Lambda invoke rights there.
 
 ### The webhook stays public
 
-Stripe cannot sign AWS requests. Its own signature on each event is the check, and
-this function serves nothing else.
+Stripe cannot sign AWS requests. Its own signature on each event is the check,
+and that function serves nothing else.
 
-```bash
-aws lambda create-function-url-config --function-name <webhook-function> --auth-type NONE
-aws lambda add-permission --function-name <webhook-function> \
-    --statement-id webhook-public-url --action lambda:InvokeFunctionUrl \
-    --principal '*' --function-url-auth-type NONE
-aws lambda add-permission --function-name <webhook-function> \
-    --statement-id webhook-public-invoke --action lambda:InvokeFunction \
-    --principal '*' --invoked-via-function-url
-```
+### The web app's domain
 
-There are no infrastructure templates.
+topr-web must be on the gateway's site (`topr.example.com` beside
+`api.example.com`): the session cookie is `SameSite=Lax`, so a page on another
+site, such as `*.workers.dev`, cannot get tokens. The gateway answers CORS for
+that origin once it is `TOPR_WEB_ORIGIN`.
+
+### Database compute
+
+The scheduler queries the database every minute. On Neon, that keeps the compute
+from ever suspending, about 180 CU-hours a month at 0.25 CU, which is more than the
+Free plan's 100.

@@ -1,0 +1,4 @@
+# Copy to backend.hcl, which git ignores, and pass it to `terraform init -backend-config=backend.hcl`.
+# Portl's state bucket is fine; this state has its own key. The state holds secrets.
+bucket = "portl-tfstate-123456789012"
+region = "eu-central-1"

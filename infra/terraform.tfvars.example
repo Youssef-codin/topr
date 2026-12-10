@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars, which git ignores.
+aws_region            = "eu-central-1"
+gateway_principal_arn = "arn:aws:iam::123456789012:user/portl-gateway"
+
+db_url                = "postgres://user:password@host/topr?sslmode=require"
+stripe_secret_key     = "sk_test_..."
+stripe_webhook_secret = "whsec_..." # leave as "whsec_pending" for the first apply, then set it
+
+cloudflare_account_id = "0123456789abcdef0123456789abcdef"
+cloudflare_zone       = "example.com"
+web_hostname          = "topr.example.com"

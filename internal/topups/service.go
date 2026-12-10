@@ -31,7 +31,7 @@ var (
 
 type CreateParams struct {
 	ID      uuid.UUID // client-generated UUIDv7, the idempotency key
-	Account uuid.UUID // the caller's account, taken from their token
+	Account uuid.UUID // the caller's account, never client input
 	Amount  int64
 }
 

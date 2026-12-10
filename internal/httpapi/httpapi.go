@@ -1,0 +1,191 @@
+// Package httpapi is the user-facing API. Every route but the health check
+// needs an access token. The provider webhook is not served here.
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Youssef-codin/topr/internal/accounts"
+	"github.com/Youssef-codin/topr/internal/auth"
+	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/topups"
+	"github.com/Youssef-codin/topr/internal/transfers"
+	"github.com/Youssef-codin/topr/internal/utils/api"
+	"github.com/google/uuid"
+)
+
+const maxBodyBytes = 16 << 10
+
+type Deps struct {
+	Auth      *auth.Verifier
+	Accounts  *accounts.Service
+	Transfers *transfers.Service
+	Topups    *topups.Service
+}
+
+type server struct{ Deps }
+
+func New(deps Deps) http.Handler {
+	s := &server{deps}
+
+	private := http.NewServeMux()
+	for pattern, h := range map[string]handlerFunc{
+		"POST /accounts":         s.openAccount,
+		"GET /accounts":          s.searchAccounts,
+		"GET /accounts/me":       s.getAccount,
+		"POST /transfers":        s.createTransfer,
+		"GET /transfers":         s.listTransfers,
+		"GET /transfers/{id}":    s.getTransfer,
+		"DELETE /transfers/{id}": s.cancelTransfer,
+		"POST /topups":           s.createTopup,
+		"GET /topups":            s.listTopups,
+		"GET /topups/{id}":       s.getTopup,
+	} {
+		private.Handle(pattern, handle(h))
+	}
+
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthx", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	root.Handle("/", deps.Auth.Middleware(private))
+	return root
+}
+
+// handlerFunc returns the body of a 200 response, or an error.
+type handlerFunc func(r *http.Request) (any, error)
+
+// requestError is a malformed request; its text is safe to show.
+type requestError string
+
+func (e requestError) Error() string { return string(e) }
+
+var errNoAccount = errors.New("open an account first")
+
+// statuses maps the errors clients may see. Anything else is a 500 whose cause
+// is only logged. Avoid 401 here: clients read it as "refresh the token".
+var statuses = []struct {
+	err    error
+	status int
+}{
+	{errNoAccount, http.StatusForbidden},
+	{accounts.ErrNotFound, http.StatusNotFound},
+	{accounts.ErrUsernameTaken, http.StatusConflict},
+	{accounts.ErrInvalidUsername, http.StatusBadRequest},
+	{transfers.ErrNotFound, http.StatusNotFound},
+	{transfers.ErrRecipientNotFound, http.StatusNotFound},
+	{transfers.ErrInvalidID, http.StatusBadRequest},
+	{transfers.ErrInvalidAmount, http.StatusBadRequest},
+	{transfers.ErrSelfTransfer, http.StatusBadRequest},
+	{transfers.ErrScheduleInPast, http.StatusBadRequest},
+	{transfers.ErrIDConflict, http.StatusConflict},
+	{transfers.ErrNotCancellable, http.StatusConflict},
+	{topups.ErrNotFound, http.StatusNotFound},
+	{topups.ErrInvalidID, http.StatusBadRequest},
+	{topups.ErrAmountTooLow, http.StatusBadRequest},
+	{topups.ErrIDConflict, http.StatusConflict},
+	{topups.ErrProvider, http.StatusBadGateway},
+}
+
+func handle(h handlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := h(r)
+		if err == nil {
+			api.Respond(w, body, http.StatusOK)
+			return
+		}
+
+		status, message := http.StatusInternalServerError, "internal error"
+		if reqErr, ok := errors.AsType[requestError](err); ok {
+			status, message = http.StatusBadRequest, reqErr.Error()
+		}
+		for _, s := range statuses {
+			if errors.Is(err, s.err) {
+				// The sentinel's text, not the wrapped cause.
+				status, message = s.status, s.err.Error()
+				break
+			}
+		}
+		if status >= http.StatusInternalServerError {
+			slog.ErrorContext(r.Context(), "request failed",
+				"request_id", r.Header.Get("X-Request-Id"),
+				"method", r.Method, "path", r.URL.Path, "status", status, "error", err)
+		}
+		api.Error(w, message, status)
+	}
+}
+
+// account is the caller's account, found by the token's subject.
+func (s *server) account(r *http.Request) (repo.Account, error) {
+	userID, ok := auth.UserID(r.Context())
+	if !ok {
+		return repo.Account{}, errors.New("no verified user in context")
+	}
+	account, err := s.Accounts.GetByUserID(r.Context(), userID)
+	if errors.Is(err, accounts.ErrNotFound) {
+		return repo.Account{}, errNoAccount
+	}
+	return account, err
+}
+
+func readJSON(r *http.Request, into any) error {
+	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBodyBytes))
+	d.DisallowUnknownFields()
+	if err := d.Decode(into); err != nil {
+		return requestError("invalid request body")
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return requestError("invalid request body")
+	}
+	return nil
+}
+
+// validText reports whether Postgres can store s.
+func validText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0)
+}
+
+func pathID(r *http.Request) (uuid.UUID, error) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return uuid.Nil, requestError("invalid id")
+	}
+	return id, nil
+}
+
+// limitParam returns 0, meaning the default, when there is no limit.
+func limitParam(r *http.Request) (int, error) {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return 0, requestError("invalid limit")
+	}
+	return n, nil
+}
+
+// idPage reads the cursor and limit of a list ordered by id.
+func idPage(r *http.Request) (*uuid.UUID, int, error) {
+	limit, err := limitParam(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	raw := r.URL.Query().Get("cursor")
+	if raw == "" {
+		return nil, limit, nil
+	}
+	cursor, err := uuid.Parse(raw)
+	if err != nil {
+		return nil, 0, requestError("invalid cursor")
+	}
+	return &cursor, limit, nil
+}

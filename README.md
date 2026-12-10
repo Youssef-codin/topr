@@ -1,12 +1,12 @@
 # Topr
 
-[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go)](https://go.dev/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
-[![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=flat&logo=awslambda)](https://aws.amazon.com/lambda/)
-[![Stripe](https://img.shields.io/badge/Stripe-payments-635BFF?style=flat&logo=stripe)](https://stripe.com/)
-[![Docker](https://img.shields.io/badge/Docker-24+-2496ED?style=flat&logo=docker)](https://www.docker.com/)
-
-**Frontend:** [topr-web](https://github.com/Youssef-codin/topr-web)
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=flat-square&logo=awslambda&logoColor=white)
+![Stripe](https://img.shields.io/badge/Stripe-payments-635BFF?style=flat-square&logo=stripe&logoColor=white)
+![Terraform](https://img.shields.io/badge/Terraform-infra-844FBA?style=flat-square&logo=terraform&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-dev-2496ED?style=flat-square&logo=docker&logoColor=white)
+[![Frontend](https://img.shields.io/badge/Frontend-Youssef--codin%2Ftopr--web-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Youssef-codin/topr-web)
 
 A digital wallet API in Go, inspired by Telda. Users hold a balance in piastres
 (1 EGP = 100 piastres), top it up with Stripe, and send money to each other now

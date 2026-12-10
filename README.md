@@ -1,192 +1,117 @@
 # Topr
 
-[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go)](https://go.dev/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-7+-DC382D?style=flat&logo=redis)](https://redis.io/)
-[![Docker](https://img.shields.io/badge/Docker-24+-2496ED?style=flat&logo=docker)](https://www.docker.com/)
+A digital wallet API in Go, inspired by Telda. Users hold a balance in piastres
+(1 EGP = 100 piastres), top it up with Stripe, and send money to each other now
+or on a schedule.
 
-A production-ready digital wallet API built in Go, inspired by platforms like Telda.
+The design is in [docs/SPEC.md](docs/SPEC.md).
 
-**Frontend:** [topr-web](https://github.com/Youssef-codin/topr-web)
+## How it fits together
 
----
+Topr does not handle sign-up, sessions or rate limits. A gateway and identity
+service sit in front of it and forward each request with the user's access token.
 
-## Table of Contents
+One binary runs as three Lambdas over one Postgres database:
 
-- [Features](#features)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
-- [Scripts](#scripts)
-- [Testing](#testing)
-- [Engineering Highlights](#engineering-highlights)
-- [Architecture](#architecture)
-- [API Documentation](#api-documentation)
-- [Tech Stack](#tech-stack)
+| `TOPR_ROLE` | Does | Invoked by | Needs, besides `DB_URL` |
+|---|---|---|---|
+| `api` | the user-facing API | the gateway | `AUTH_ISSUER`, `AUTH_JWKS_URL`, `STRIPE_SECRET_KEY` |
+| `webhook` | credits paid top-ups | Stripe | `STRIPE_WEBHOOK_SECRET` |
+| `scheduler` | runs due transfers | EventBridge, every minute | |
 
----
+Only the ledger (`internal/ledger`) writes balances, and every money move is one
+database transaction.
 
-## Features
-
-- **User authentication** — Secure JWT-based auth with refresh tokens
-- **Wallet management** — Every user gets a wallet with balance tracked in piastres (1 EGP = 100 piastres)
-- **Stripe top-ups** — Add money via Stripe Payment Intents with webhook-driven fulfillment
-- **P2P transfers** — Send money to other users with full transaction history
-- **Scheduled transfers** — Set up future transfers via a goroutine-powered scheduler that runs every minute
-- **Rate limiting** — Per-user and per-IP rate limiting on sensitive endpoints
-- **Redis caching** — Wallet balances and user profiles cached with smart invalidation
-
----
-
-## Prerequisites
-
-- **Docker** — Required to run PostgreSQL and Redis
-- **Go** (1.26+) — If running without Docker
-- **just** — Optional, for running the scripts below
-- **Stripe CLI** — Optional, for testing webhook integration
-
----
-
-## Getting Started
-
-```bash
-# Clone and start dependencies
-just up
-just migrate-up
-
-# Run the server
-just run
+```
+cmd/                 entrypoints and the Lambda adapter
+internal/
+  accounts/          open and search accounts
+  auth/              access token verification
+  db/                pool, transactions, migrations, sqlc
+  httpapi/           routes and handlers
+  ledger/            the only balance writer
+  payment/           provider interface; stripe/ implements it
+  topups/            top-ups and the provider webhook
+  transfers/         send, schedule, cancel, run due
+tests/integration/   tests against a real Postgres
 ```
 
-API runs on `http://localhost:3000`
+## Running locally
 
----
+You need Go 1.26+, Docker, [goose](https://github.com/pressly/goose),
+[air](https://github.com/air-verse/air), [just](https://github.com/casey/just),
+a Stripe test key and a running identity service to issue tokens.
 
-## Environment Variables
+```bash
+cp .env.example .env.local     # then fill it in
+just up                        # Postgres on localhost:5433
+goose -env .env.local up       # migrate
+just run                       # http://localhost:3000
+just stripe                    # in another terminal: forward webhooks
+```
 
-Copy `.env.example` to `.env` and fill in the values:
+The database from `compose.yaml`, for both `DB_URL` and `GOOSE_DBSTRING`:
 
-| Variable | Description |
-| -------- | ----------- |
-| `DB_URL` | PostgreSQL connection string |
-| `REDIS_URL` | Redis connection string |
-| `GOOSE_DBSTRING` | PostgreSQL connection string for migrations |
-| `GOOSE_DRIVER` | Database driver for migrations |
-| `GOOSE_MIGRATION_DIR` | Path to migration files |
-| `JWT_SECRET` | Secret key for signing JWT tokens |
-| `STRIPE_SECRET_KEY` | Stripe API key |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret for verifying events |
-| `FRONTEND_URL` | Frontend URL for CORS configuration |
-| `PORT` | Port the server listens on (default: 3000) |
+```
+postgres://joe-arch:password@localhost:5433/topr?sslmode=disable
+```
 
----
+`just stripe` prints the signing secret to use as `STRIPE_WEBHOOK_SECRET`.
+Locally, one process serves the API and the webhook and runs the scheduler.
 
-## Scripts
+## API
 
-| Command | Description |
-| ------- | ----------- |
-| `just run` | Start the development server with hot reload |
-| `just build` | Build the Go binary to `bin/` |
-| `just test` | Run all tests |
-| `just test-unit` | Run unit tests only |
-| `just test-integration` | Run integration tests (requires Stripe CLI) |
-| `just coverage` | Generate test coverage report |
-| `just up` | Start PostgreSQL and Redis containers |
-| `just down` | Stop containers |
-| `just migrate-up` | Run database migrations |
-| `just migrate-create <name>` | Create a new migration |
-| `just sqlc-gen` | Generate type-safe SQL queries |
-| `just lint` | Run linter |
-| `just fmt` | Format code |
+Clients call these through the gateway under `/topr`. First open the `topr`
+product in identity, so that the token's audience includes it, then send
+`Authorization: Bearer <token>`. The gateway passes the token to Topr in
+`X-Access-Token`; calling Topr directly, as in local development, set that header
+to the bare token.
 
----
+| Route | Body or query | |
+|---|---|---|
+| `POST /accounts` | `{username}` | Open your account. Needed before anything else. |
+| `GET /accounts/me` | | Your account and balance. |
+| `GET /accounts` | `username`, `cursor`, `limit` | Find accounts by username prefix. |
+| `POST /topups` | `{id, amount}` | Returns `client_secret` to pay with Stripe. |
+| `GET /topups` | `cursor`, `limit` | |
+| `GET /topups/{id}` | | |
+| `POST /transfers` | `{id, to, amount, note?, scheduled_at?}` | `to` is an account id. |
+| `GET /transfers` | `cursor`, `limit` | Sent and received. |
+| `GET /transfers/{id}` | | |
+| `DELETE /transfers/{id}` | | Cancel a pending scheduled transfer. |
+| `GET /healthx` | | No token needed. |
+
+- Amounts are whole piastres. The smallest top-up is 1000.
+- A username is 3–30 characters of `a-z`, `0-9` and `_`, and cannot be changed.
+- `id` is a UUIDv7 the client generates. Retrying with the same id is safe and
+  returns the stored result.
+- A transfer without enough funds succeeds as a request and has status `failed`.
+- A top-up is credited when Stripe's webhook arrives, not when the client pays.
+- `scheduled_at` is an RFC 3339 time in the future.
+- Lists return `{items, next_cursor}`, 20 items by default and at most 100.
+- Errors are `{"error": "..."}`. Errors from the gateway are `{"message": "..."}`.
 
 ## Testing
 
-Run unit tests for fast feedback:
-
 ```bash
-just test-unit
+just test                                         # unit tests
+go test -race -tags=integration ./...             # everything; needs Docker
+sqlc diff                                         # generated code is current
 ```
 
-Run full integration tests (requires Stripe CLI running with webhook forwarding):
+No test calls Stripe or identity.
 
-```bash
-stripe listen --forward-to localhost:3000/webhook/stripe
-just test-integration
-```
+## Deploying
 
-Generate coverage report:
+`just build-lambda` writes `bin/lambda.zip` for the `provided.al2023` runtime on
+arm64. Upload it to three functions and set each one's `TOPR_ROLE` and variables
+from the table above. Run the migrations against the database yourself.
 
-```bash
-just coverage
-```
+- **api:** a function URL with `AWS_IAM` auth that only the gateway may invoke.
+- **webhook:** a public function URL. In Stripe, point an endpoint at
+  `<url>/webhook/stripe` for `payment_intent.processing`, `.succeeded`,
+  `.canceled` and `.payment_failed`.
+- **scheduler:** an EventBridge rule with `rate(1 minute)`.
 
----
-
-## Engineering Highlights
-
-- **Goroutine-powered scheduler** — Scheduled transfers execute asynchronously using Go's concurrency model. A cron job polls the database every minute and dispatches transfers using goroutines for parallel execution
-- **Double-entry bookkeeping** — Every transfer creates paired debit and credit transactions, ensuring full auditability and data consistency
-- **Rate limiting** — Per-user rate limiting on transfers (10 req/min) and top-ups (5 req/min), plus per-IP limiting on login to prevent brute-force and abuse; implemented via Redis sliding window counters
-- **Stripe integration** — Top-ups powered by Stripe Payment Intents with webhook-driven fulfillment and signature verification for security
-- **Crash-recovery guards** — Scheduled transfers use `SELECT ... FOR UPDATE SKIP LOCKED` to prevent duplicate execution across multiple instances, with a `processing` status that catches stale jobs for retry
-- **Soft deletes** — All major entities use soft deletes to preserve historical data
-- **Idiomatic Go** — Clean layered architecture with handlers → services → repositories, generated type-safe SQL with sqlc, and structured logging with slog
-
----
-
-## Architecture
-
-```
-Topr/
-├── cmd/                    # Application entrypoints
-├── internal/
-│   ├── auth/            # JWT authentication
-│   ├── db/
-│   │   ├── postgresql/  # PostgreSQL + sqlc
-│   │   └── redisDb/    # Redis caching
-│   ├── payment/        # Stripe integration
-│   ├── security/      # Password hashing, JWT
-│   ├── transactions/  # Transaction logic
-│   ├── transfers/     # P2P + scheduled transfers
-│   ├── users/         # User management
-│   ├── utils/         # Helpers, validation
-│   └── wallet/        # Wallet management
-└── docs/
-    └── bruno/         # API documentation
-```
-
----
-
-## API Documentation
-
-The API is fully documented using:
-
-- **Swagger UI** — Open `docs/Topr API-documentation.html` in a browser
-- **Bruno** — Import the collection from `docs/bruno/Topr/`
-
-Endpoints include:
-- **Auth** — Register, login, refresh token, profile update
-- **Wallet** — Get balance, initiate top-up, Stripe webhook
-- **Transfers** — Create transfer, get history, get single transfer
-- **Scheduled** — Create, list, update, cancel scheduled transfers
-- **Users** — Search users by name or email
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-| ----- | ---------- |
-| Language | Go |
-| Router | Chi |
-| Database | PostgreSQL |
-| Cache & Rate Limiting | Redis |
-| Query Generation | sqlc |
-| Migrations | Goose |
-| Authentication | JWT |
-| Payments | Stripe |
-| Testing | Go test |
-| HTTP Client | net/http |
-
----
+There are no infrastructure templates. `deploy.sh` and `Dockerfile` predate the
+rewrite and do not deploy this.

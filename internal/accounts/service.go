@@ -102,3 +102,16 @@ func (s *Service) Search(ctx context.Context, prefix, cursor string, limit int) 
 	}
 	return page.New(matches, limit, func(m Match) string { return m.Username }), nil
 }
+
+// Usernames returns the usernames of the given accounts, by account id.
+func (s *Service) Usernames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	rows, err := s.db.GetDBTX(ctx).GetUsernames(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	usernames := make(map[uuid.UUID]string, len(rows))
+	for _, row := range rows {
+		usernames[row.ID] = row.Username
+	}
+	return usernames, nil
+}

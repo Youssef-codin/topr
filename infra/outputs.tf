@@ -15,5 +15,10 @@ output "webhook_url" {
 
 output "web_origin" {
   description = "portl's TOPR_WEB_ORIGIN."
-  value       = "https://${cloudflare_workers_custom_domain.web.hostname}"
+  value       = "https://${cloudflare_pages_domain.web.name}"
+}
+
+output "web_cname" {
+  description = "Point a CNAME for web_hostname at this, wherever the domain's DNS is."
+  value       = cloudflare_pages_project.web.subdomain
 }

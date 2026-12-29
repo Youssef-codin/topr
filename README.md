@@ -1,20 +1,57 @@
-# Topr
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="topr: the wallet API and its ledger, in Go" width="100%">
+</p>
 
-![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?style=flat-square&logo=awslambda&logoColor=white)
-![Stripe](https://img.shields.io/badge/Stripe-payments-635BFF?style=flat-square&logo=stripe&logoColor=white)
-![Terraform](https://img.shields.io/badge/Terraform-infra-844FBA?style=flat-square&logo=terraform&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-dev-2496ED?style=flat-square&logo=docker&logoColor=white)
-[![Frontend](https://img.shields.io/badge/Frontend-Youssef--codin%2Ftopr--web-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Youssef-codin/topr-web)
+<p align="center">
+  <img alt="Go" src="https://img.shields.io/badge/Go-007D9C?style=flat-square&logo=go&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white">
+  <img alt="sqlc" src="https://img.shields.io/badge/sqlc-0C0D0F?style=flat-square">
+  <img alt="AWS Lambda" src="https://img.shields.io/badge/AWS%20Lambda-C2570C?style=flat-square">
+  <img alt="EventBridge" src="https://img.shields.io/badge/EventBridge-BE185D?style=flat-square">
+  <img alt="Stripe" src="https://img.shields.io/badge/Stripe-635BFF?style=flat-square&logo=stripe&logoColor=white">
+  <img alt="Terraform" src="https://img.shields.io/badge/Terraform-844FBA?style=flat-square&logo=terraform&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-1D63ED?style=flat-square&logo=docker&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="https://topr.portl.software"><strong>Try it live</strong></a> ·
+  <a href="#how-it-fits-together">How it fits together</a> ·
+  <a href="#running-locally">Run locally</a> ·
+  <a href="#api">API</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="#deploying">Deploying</a> ·
+  <a href="https://github.com/Youssef-codin/topr-web">Frontend</a>
+</p>
+
+# Topr
 
 A digital wallet API in Go, inspired by Telda. Users hold a balance in piastres
 (1 EGP = 100 piastres), top it up with Stripe, and send money to each other now
 or on a schedule.
 
-The design is in [docs/SPEC.md](docs/SPEC.md).
+- **One balance writer.** Only the ledger changes a balance. Each move is one database transaction, with entries that sum to zero.
+- **Safe to retry.** The client picks each top-up's and transfer's id, so sending the same request twice moves money once.
+- **Paid means paid.** A top-up is credited when Stripe's signed webhook arrives, not when the browser says so.
+
+| Read | For |
+|---|---|
+| [Spec](docs/SPEC.md) | the design, and why it is this way |
+| [topr-web](https://github.com/Youssef-codin/topr-web) | the web app |
+| [portl](https://github.com/Youssef-codin/portl) | sign-in, and the gateway in front of Topr |
+| [Infrastructure](infra/) | the cloud side, in Terraform |
 
 ## How it fits together
+
+```mermaid
+flowchart LR
+    web[topr-web] --> portl[portl gateway]
+    portl -- X-User-Id --> api[api Lambda]
+    stripe[Stripe] -- signed events --> webhook[webhook Lambda]
+    clock["EventBridge<br/>:00 and :30"] --> scheduler[scheduler Lambda]
+    api --> db[(Postgres)]
+    webhook --> db
+    scheduler --> db
+```
 
 Topr does not handle sign-up, login, sessions or rate limits. A gateway and
 identity service sit in front of it, check who the user is and name them to Topr

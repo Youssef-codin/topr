@@ -23,6 +23,7 @@ type Querier interface {
 	GetTopup(ctx context.Context, id uuid.UUID) (Topup, error)
 	GetTopupByIntent(ctx context.Context, arg GetTopupByIntentParams) (Topup, error)
 	GetTransfer(ctx context.Context, id uuid.UUID) (Transfer, error)
+	GetUsernames(ctx context.Context, ids []uuid.UUID) ([]GetUsernamesRow, error)
 	InsertAccount(ctx context.Context, arg InsertAccountParams) error
 	InsertLedgerEntry(ctx context.Context, arg InsertLedgerEntryParams) error
 	InsertTopup(ctx context.Context, arg InsertTopupParams) (Topup, error)

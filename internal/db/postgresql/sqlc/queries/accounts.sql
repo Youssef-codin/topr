@@ -14,3 +14,6 @@ WHERE user_id IS NOT NULL
   AND username > sqlc.arg(after)::text
 ORDER BY username
 LIMIT sqlc.arg(max_rows);
+
+-- name: GetUsernames :many
+SELECT id, username FROM accounts WHERE id = ANY(sqlc.arg(ids)::uuid[]);

@@ -112,6 +112,14 @@ func TestHTTP_Transfers_Integration(t *testing.T) {
 	assert.Equal(t, "completed", sent["status"])
 	assert.Equal(t, alice.String(), sent["from_account"])
 	assert.Equal(t, "lunch", sent["note"])
+	assert.Equal(t, "alice", sent["from_username"])
+	assert.Equal(t, "bob", sent["to_username"])
+	for _, user := range []string{a, b} {
+		items := c.expect(200, user, "GET", "/transfers", nil)["items"].([]any)
+		require.Len(t, items, 1)
+		assert.Equal(t, "alice", items[0].(body)["from_username"])
+		assert.Equal(t, "bob", items[0].(body)["to_username"])
+	}
 	c.expect(200, a, "POST", "/transfers", send)
 	assert.EqualValues(t, 3000, balance(t, alice))
 	c.expect(409, b, "POST", "/transfers", body{"id": send["id"], "to": alice, "amount": 1})

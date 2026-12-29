@@ -30,6 +30,35 @@ func (q *Queries) GetAccountByUserID(ctx context.Context, userID string) (Accoun
 	return i, err
 }
 
+const getUsernames = `-- name: GetUsernames :many
+SELECT id, username FROM accounts WHERE id = ANY($1::uuid[])
+`
+
+type GetUsernamesRow struct {
+	ID       uuid.UUID `json:"id"`
+	Username string    `json:"username"`
+}
+
+func (q *Queries) GetUsernames(ctx context.Context, ids []uuid.UUID) ([]GetUsernamesRow, error) {
+	rows, err := q.db.Query(ctx, getUsernames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUsernamesRow
+	for rows.Next() {
+		var i GetUsernamesRow
+		if err := rows.Scan(&i.ID, &i.Username); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAccount = `-- name: InsertAccount :exec
 INSERT INTO accounts (id, user_id, username)
 VALUES ($1, $2, $3)

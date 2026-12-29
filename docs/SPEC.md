@@ -7,7 +7,7 @@ A modular Go monolith on Lambda behind a Hono gateway. Modules own jobs, not tab
 ## 1. System map
 
 ```
-Client app (web/mobile) ──HTTPS──▶ Hono gateway (VPS; better-auth, rate limit)
+Client app (web/mobile) ──HTTPS──▶ Hono gateway (Heroku; better-auth, rate limit)
 Client app ──pays with client_secret──▶ Stripe
 
 Hono ──X-User-Id (SigV4)──▶ API Lambda (function URL, AWS_IAM)

@@ -82,7 +82,7 @@ forward or reverse proxy in front of it; `just stripe` needs none.
 ## API
 
 Clients log in through identity at `/auth/*`, open the `topr` product there, and
-call these through the gateway under `/topr` with `Authorization: Bearer <token>`.
+call these through the gateway under `/pay` with `Authorization: Bearer <token>`.
 The gateway checks the token and calls Topr with `X-User-Id`. A request without
 that header gets 403.
 
@@ -154,7 +154,7 @@ topr-web first. Then:
 2. **portl:** add `api_function_arn` to `product_function_arns` in its `core`
    and apply there. Set the gateway's `TOPR_URL` to `api_url` and identity's
    `TOPR_WEB_ORIGIN` to `web_origin`.
-3. **topr-web:** build with `VITE_API_URL=https://api.<your domain>/pay` and
+3. **topr-web:** build with `VITE_API_URL=https://accounts.<your domain>/pay` and
    deploy.
 
 To ship new code, run `just build-lambda` and plan and apply again.
@@ -177,7 +177,7 @@ and that function serves nothing else.
 ### The web app's domain
 
 topr-web must be on the gateway's site (`topr.example.com` beside
-`api.example.com`): the session cookie is `SameSite=Lax`, so a page on another
+`accounts.example.com`): the session cookie is `SameSite=Lax`, so a page on another
 site, such as `*.workers.dev`, cannot get tokens. The gateway answers CORS for
 that origin once it is `TOPR_WEB_ORIGIN`.
 

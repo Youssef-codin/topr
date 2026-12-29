@@ -12,7 +12,7 @@ Client app ──pays with client_secret──▶ Stripe
 
 Hono ──X-User-Id (SigV4)──▶ API Lambda (function URL, AWS_IAM)
 Stripe ──payment_intent.*──▶ Webhook Lambda (public URL)
-EventBridge rate(1 minute) ──tick──▶ Scheduler Lambda (RunDue())
+EventBridge at :00 and :30 ──tick──▶ Scheduler Lambda (RunDue())
 
 All three Lambdas import the same Go modules (same binary):
   Accounts · Transfers · Top-ups · Providers (Stripe now, Paymob later) · Ledger (only balance writer)
@@ -96,7 +96,7 @@ EventBridge tick ─▶ RunDue(): claim 1 due row (FOR UPDATE SKIP LOCKED) ─�
 - **Shape** — Modular monolith. Modules own jobs, not tables. Rules in Go; database constraints as the safety net.
 - **Auth** — Hono + better-auth (shared identity service) own sign-up, login, sessions, tokens, routing and rate limiting. Hono checks the token and sends `X-User-Id`. Go takes the user from that header (identity's `usr_…` id, stored as `accounts.user_id`), trusts no other header about who the user is, and rejects a request without it. It verifies no token, so this is only as safe as the network rule. What a user may do is still checked in Go. Go does no rate limiting, throttling or other gateway concerns.
 - **No Redis** — No Redis/Upstash anywhere. No caches in front of Postgres; Postgres is the only store. The current `internal/db/redisDb` caches, Redis-backed rate limiting and the Redis service in compose/tests all go.
-- **Network** — The API Lambda's function URL is `AWS_IAM`, with invoke (`lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`) granted only to Hono's AWS identity. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda every minute.
+- **Network** — The API Lambda's function URL is `AWS_IAM`, with invoke (`lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`) granted only to Hono's AWS identity. Webhook Lambda has a public URL. EventBridge invokes the scheduler Lambda at :00 and :30, the only times topr-web offers, so the database can sleep between ticks. A transfer scheduled through the API for another time runs at the next tick.
 - **accounts** — `id` (v7), `user_id` (identity, unique), `username` (picked by the user when opening the account: 3–30 of `a-z 0-9 _`, unique, immutable), `provider` (set instead of `user_id` on clearing accounts), `balance` (`CHECK ≥ 0`, piastres), `created_at`. One clearing account per payment provider (seeded: `stripe_clearing`); only clearing accounts may go negative.
 - **Open account** — Idempotent through `ON CONFLICT (user_id)`. The client first opens the `topr` product in identity, so that Hono lets its requests through.
 - **Search** — By username prefix over Topr accounts only. No email search.

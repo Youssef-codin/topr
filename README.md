@@ -27,7 +27,7 @@ One binary runs as three Lambdas over one Postgres database:
 |---|---|---|---|
 | `api` | the user-facing API | the gateway | `STRIPE_SECRET_KEY` |
 | `webhook` | credits paid top-ups | Stripe | `STRIPE_WEBHOOK_SECRET` |
-| `scheduler` | runs due transfers | EventBridge, every minute | |
+| `scheduler` | runs due transfers | EventBridge, at :00 and :30 | |
 
 Only the ledger (`internal/ledger`) writes balances, and every money move is one
 database transaction.
@@ -104,6 +104,7 @@ that header gets 403.
 - A username is 3–30 characters of `a-z`, `0-9` and `_`, and cannot be changed.
 - `id` is a UUIDv7 the client generates. Retrying with the same id is safe and
   returns the stored result.
+- Transfers carry `from_username` and `to_username` beside the account ids.
 - A transfer without enough funds succeeds as a request and has status `failed`.
 - A top-up is credited when Stripe's webhook arrives, not when the client pays.
 - `scheduled_at` is an RFC 3339 time in the future.
@@ -123,13 +124,12 @@ No test calls Stripe.
 ## Deploying
 
 The cloud side is Terraform, in [`infra/`](infra/): the three functions, their
-URLs and roles, the scheduler's EventBridge rule, and topr-web's domain on
-Cloudflare. It goes up after portl's `core`, whose gateway user it names.
+URLs and roles, the scheduler's EventBridge rule, and topr-web's Cloudflare Pages
+project and domain. It goes up after portl's `core`, whose gateway user it names.
 
 You need Terraform 1.10 or later, the AWS CLI signed in to the account the gateway
-signs for, a Cloudflare API token as `CLOUDFLARE_API_TOKEN` (Workers edit on
-the account, Workers Routes and DNS edit on the zone), and a
-Postgres database for `DB_URL`. Run the migrations against it yourself.
+signs for, a Cloudflare API token as `CLOUDFLARE_API_TOKEN` (Cloudflare Pages
+edit on the account), and a Postgres database for `DB_URL`. Run the migrations against it yourself.
 
 ```bash
 just build-lambda                                   # bin/lambda.zip, which Terraform uploads
@@ -144,8 +144,7 @@ terraform apply plan
 **The state and saved plans hold secrets**: `DB_URL` and both Stripe keys, which
 are also the functions' environment. Keep the bucket private.
 
-The first apply needs topr-web's Worker to exist, so run `bun run deploy` in
-topr-web first. Then:
+After the first apply:
 
 1. **Stripe:** add an endpoint at `<webhook_url>webhook/stripe` for
    `payment_intent.processing`, `.succeeded`, `.canceled` and
@@ -155,7 +154,8 @@ topr-web first. Then:
    and apply there. Set the gateway's `TOPR_URL` to `api_url` and identity's
    `TOPR_WEB_ORIGIN` to `web_origin`.
 3. **topr-web:** build with `VITE_API_URL=https://accounts.<your domain>/pay` and
-   deploy.
+   deploy. At the domain's DNS host, add a CNAME for `web_hostname` pointing at
+   `web_cname`.
 
 To ship new code, run `just build-lambda` and plan and apply again.
 
@@ -183,6 +183,8 @@ that origin once it is `TOPR_WEB_ORIGIN`.
 
 ### Database compute
 
-The scheduler queries the database every minute. On Neon, that keeps the compute
-from ever suspending, about 180 CU-hours a month at 0.25 CU, which is more than the
-Free plan's 100.
+Each scheduler tick wakes the database. Neon's Free plan suspends a compute after 5
+idle minutes and allows 100 CU-hours a month. By arithmetic, at 0.25 CU: a tick
+every 30 minutes uses about 30 before any traffic, and one every minute never lets
+it sleep, about 180. The ticks are at :00 and :30 because those are the only times
+topr-web offers; `scheduler_schedule` changes them.

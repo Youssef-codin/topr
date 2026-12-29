@@ -1,8 +1,14 @@
-# topr-web is an assets-only Worker that its own repo deploys with `wrangler deploy`. Terraform only gives it
-# its domain; Cloudflare makes the DNS record and certificate. Apply after the Worker's first deploy.
-resource "cloudflare_workers_custom_domain" "web" {
-  account_id = var.cloudflare_account_id
-  zone_name  = var.cloudflare_zone
-  hostname   = var.web_hostname
-  service    = var.web_worker_name
+# topr-web is static files on Cloudflare Pages. Its own repo uploads them with `wrangler pages deploy`. Pages,
+# not a Worker, because a Worker's domain needs the zone's DNS on Cloudflare and Pages needs only a CNAME.
+resource "cloudflare_pages_project" "web" {
+  account_id        = var.cloudflare_account_id
+  name              = var.web_project_name
+  production_branch = "main"
+}
+
+# Stays pending until the CNAME in the web_cname output exists at the domain's DNS host.
+resource "cloudflare_pages_domain" "web" {
+  account_id   = var.cloudflare_account_id
+  project_name = cloudflare_pages_project.web.name
+  name         = var.web_hostname
 }

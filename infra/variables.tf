@@ -37,13 +37,14 @@ variable "log_retention_days" {
   default = 14
 }
 
-variable "cloudflare_account_id" {
-  type = string
+variable "scheduler_schedule" {
+  description = "When due transfers run. topr-web offers only :00 and :30, so these ticks are on time. A cron, because a rate counts from when the rule was made. Each tick keeps a Neon compute awake for 5 minutes (README.md, \"Database compute\")."
+  type        = string
+  default     = "cron(0/30 * * * ? *)"
 }
 
-variable "cloudflare_zone" {
-  description = "The domain on Cloudflare that the gateway's API is on, e.g. example.com."
-  type        = string
+variable "cloudflare_account_id" {
+  type = string
 }
 
 variable "web_hostname" {
@@ -51,8 +52,8 @@ variable "web_hostname" {
   type        = string
 }
 
-variable "web_worker_name" {
-  description = "The name in topr-web's wrangler.jsonc. `wrangler deploy` creates the Worker; Terraform only gives it its domain."
+variable "web_project_name" {
+  description = "The Cloudflare Pages project, as in topr-web's wrangler.jsonc. Also its <name>.pages.dev, if that is free."
   type        = string
-  default     = "nexuspay"
+  default     = "topr"
 }

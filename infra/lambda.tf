@@ -11,8 +11,8 @@ locals {
       env     = { STRIPE_WEBHOOK_SECRET = var.stripe_webhook_secret }
     }
     scheduler = {
-      # Under the one-minute tick, so a slow run rarely overlaps the next. Overlap is safe: due
-      # transfers are claimed in the database.
+      # Under the shortest tick, a minute, so a slow run rarely overlaps the next. Overlap is safe:
+      # due transfers are claimed in the database.
       timeout = 50
       env     = {}
     }
@@ -116,11 +116,11 @@ resource "aws_lambda_permission" "webhook_public_invoke" {
   invoked_via_function_url = true
 }
 
-# ── scheduler: one tick a minute, no URL ──────────────────────────────────────
+# ── scheduler: a regular tick, no URL ────────────────────────────────────────
 
 resource "aws_cloudwatch_event_rule" "tick" {
   name                = "topr-scheduler-tick"
-  schedule_expression = "rate(1 minute)"
+  schedule_expression = var.scheduler_schedule
 }
 
 resource "aws_cloudwatch_event_target" "tick" {

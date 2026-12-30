@@ -33,6 +33,7 @@ type Querier interface {
 	ListTransfers(ctx context.Context, arg ListTransfersParams) ([]Transfer, error)
 	// Locks in id order so opposing moves (A->B, B->A) cannot deadlock.
 	LockAccounts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	LockBalance(ctx context.Context, id uuid.UUID) (int64, error)
 	MarkTopupProcessing(ctx context.Context, arg MarkTopupProcessingParams) (int64, error)
 	// pattern is an escaped LIKE prefix; after is the last username of the previous page.
 	SearchAccounts(ctx context.Context, arg SearchAccountsParams) ([]SearchAccountsRow, error)

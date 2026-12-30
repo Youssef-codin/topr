@@ -23,3 +23,6 @@ SELECT id FROM accounts WHERE provider = sqlc.arg(provider)::text;
 
 -- name: IsClearingAccount :one
 SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1 AND provider IS NOT NULL);
+
+-- name: LockBalance :one
+SELECT balance FROM accounts WHERE id = $1 FOR NO KEY UPDATE;

@@ -4,8 +4,10 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/Youssef-codin/topr/internal/accounts"
 	"github.com/Youssef-codin/topr/internal/db"
 	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/demo"
 	"github.com/Youssef-codin/topr/internal/ledger"
 	"github.com/Youssef-codin/topr/internal/transfers"
 	"github.com/google/uuid"
@@ -27,6 +30,7 @@ var (
 	books    *ledger.Ledger
 	accts    *accounts.Service
 	xfers    *transfers.Service
+	demos    *demo.Service
 )
 
 func TestMain(m *testing.M) {
@@ -55,13 +59,7 @@ func run(m *testing.M) int {
 	}
 	defer pool.Close()
 
-	migration, err := os.ReadFile("../../internal/db/postgresql/migrations/00001_init.sql")
-	if err != nil {
-		log.Printf("read migration: %v", err)
-		return 1
-	}
-	up, _, _ := strings.Cut(string(migration), "-- +goose Down")
-	if _, err := pool.Exec(ctx, up); err != nil {
+	if err := migrate(ctx); err != nil {
 		log.Printf("migrate: %v", err)
 		return 1
 	}
@@ -70,16 +68,36 @@ func run(m *testing.M) int {
 	books = ledger.New(database)
 	accts = accounts.NewService(database)
 	xfers = transfers.NewService(database, books)
+	demos = demo.NewService(database, books)
 
 	return m.Run()
 }
 
-// reset empties everything but the clearing account the schema seeds.
+// migrate runs the up half of every migration, in order.
+func migrate(ctx context.Context) error {
+	paths, err := filepath.Glob("../../internal/db/postgresql/migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		up, _, _ := strings.Cut(string(migration), "-- +goose Down")
+		if _, err := pool.Exec(ctx, up); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+// reset empties everything but the clearing accounts the schema seeds.
 func reset(t *testing.T) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
 		TRUNCATE topups, transfers, ledger_entries;
-		DELETE FROM accounts WHERE provider IS DISTINCT FROM 'stripe';
+		DELETE FROM accounts WHERE provider IS NULL OR provider NOT IN ('stripe', 'demo');
 		UPDATE accounts SET balance = 0`)
 	require.NoError(t, err)
 }

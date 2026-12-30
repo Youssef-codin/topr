@@ -119,3 +119,14 @@ func (q *Queries) LockAccounts(ctx context.Context, ids []uuid.UUID) ([]uuid.UUI
 	}
 	return items, nil
 }
+
+const lockBalance = `-- name: LockBalance :one
+SELECT balance FROM accounts WHERE id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockBalance(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, lockBalance, id)
+	var balance int64
+	err := row.Scan(&balance)
+	return balance, err
+}

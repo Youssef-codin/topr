@@ -15,6 +15,7 @@ import (
 	"github.com/Youssef-codin/topr/internal/accounts"
 	"github.com/Youssef-codin/topr/internal/auth"
 	repo "github.com/Youssef-codin/topr/internal/db/postgresql/sqlc"
+	"github.com/Youssef-codin/topr/internal/demo"
 	"github.com/Youssef-codin/topr/internal/topups"
 	"github.com/Youssef-codin/topr/internal/transfers"
 	"github.com/Youssef-codin/topr/internal/utils/api"
@@ -29,6 +30,7 @@ type Deps struct {
 	Accounts  *accounts.Service
 	Transfers *transfers.Service
 	Topups    *topups.Service
+	Demo      *demo.Service
 }
 
 type server struct{ Deps }
@@ -65,6 +67,7 @@ func New(deps Deps) http.Handler {
 		r.Get("/", handle(s.listTopups))
 		r.Get("/{id}", handle(s.getTopup))
 	})
+	private.Post("/demo/reset", handle(s.resetDemo))
 	r.Mount("/", private)
 	return r
 }
@@ -103,6 +106,7 @@ var statuses = []struct {
 	{topups.ErrAmountTooLow, http.StatusBadRequest},
 	{topups.ErrIDConflict, http.StatusConflict},
 	{topups.ErrProvider, http.StatusBadGateway},
+	{demo.ErrNotDemoAccount, http.StatusForbidden},
 }
 
 func handle(h handlerFunc) http.HandlerFunc {

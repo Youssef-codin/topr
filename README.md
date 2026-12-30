@@ -76,6 +76,7 @@ internal/
   auth/              the caller, from X-User-Id
   db/                pool, transactions, migrations, sqlc
   httpapi/           routes and handlers
+  demo/              resets the shared demo account's balance
   ledger/            the only balance writer
   payment/           provider interface; stripe/ implements it
   topups/            top-ups and the provider webhook
@@ -135,6 +136,7 @@ that header gets 403.
 | `GET /transfers` | `cursor`, `limit` | Sent and received. |
 | `GET /transfers/{id}` | | |
 | `DELETE /transfers/{id}` | | Cancel a pending scheduled transfer. |
+| `POST /demo/reset` | | Put the demo account's balance back. 403 for anyone else. |
 | `GET /healthx` | | No user needed. |
 
 - Amounts are whole piastres. The smallest top-up is 1000.

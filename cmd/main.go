@@ -15,6 +15,7 @@ import (
 
 	"github.com/Youssef-codin/topr/internal/accounts"
 	"github.com/Youssef-codin/topr/internal/db"
+	"github.com/Youssef-codin/topr/internal/demo"
 	"github.com/Youssef-codin/topr/internal/httpapi"
 	"github.com/Youssef-codin/topr/internal/ledger"
 	"github.com/Youssef-codin/topr/internal/payment/stripe"
@@ -131,6 +132,7 @@ type app struct {
 	accounts  *accounts.Service
 	transfers *transfers.Service
 	topups    *topups.Service
+	demo      *demo.Service
 }
 
 func newApp(database *db.DB, cfg config) *app {
@@ -140,6 +142,7 @@ func newApp(database *db.DB, cfg config) *app {
 		accounts:  accounts.NewService(database),
 		transfers: transfers.NewService(database, books),
 		topups:    topups.NewService(database, books, stripe.New(cfg.stripe)),
+		demo:      demo.NewService(database, books),
 	}
 }
 
@@ -149,6 +152,7 @@ func (a *app) api() http.Handler {
 		Accounts:  a.accounts,
 		Transfers: a.transfers,
 		Topups:    a.topups,
+		Demo:      a.demo,
 	})
 }
 

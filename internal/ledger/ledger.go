@@ -21,8 +21,9 @@ var (
 type RefType string
 
 const (
-	RefTransfer RefType = "transfer"
-	RefTopup    RefType = "topup"
+	RefTransfer  RefType = "transfer"
+	RefTopup     RefType = "topup"
+	RefDemoReset RefType = "demo_reset"
 )
 
 // Ref names the record that caused a move.

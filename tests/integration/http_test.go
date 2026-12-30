@@ -28,7 +28,7 @@ type client struct {
 func newClient(t *testing.T) *client {
 	topupSvc, provider := newTopups()
 	return &client{t: t, topups: provider, handler: httpapi.New(httpapi.Deps{
-		Accounts: accts, Transfers: xfers, Topups: topupSvc,
+		Accounts: accts, Transfers: xfers, Topups: topupSvc, Demo: demos,
 	})}
 }
 
@@ -71,6 +71,7 @@ func TestHTTP_AuthAndAccounts_Integration(t *testing.T) {
 		"POST /accounts", "GET /accounts", "GET /accounts/me",
 		"POST /transfers", "GET /transfers", "GET /transfers/x", "DELETE /transfers/x",
 		"POST /topups", "GET /topups", "GET /topups/x",
+		"POST /demo/reset",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		c.expect(403, "", method, path, nil)
